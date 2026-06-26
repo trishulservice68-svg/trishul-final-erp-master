@@ -1,0 +1,99 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Trishul Security ERP — control-room palette
+       Deep slate base (command-center feel) + amber accent (security/alert industry signal) */
+    --background: 210 20% 98%;
+    --foreground: 215 28% 12%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 215 28% 12%;
+
+    --primary: 215 32% 18%;        /* deep slate navy */
+    --primary-foreground: 40 30% 96%;
+
+    --secondary: 210 16% 93%;
+    --secondary-foreground: 215 28% 18%;
+
+    --accent: 38 92% 50%;          /* amber — security/alert signal */
+    --accent-foreground: 215 28% 12%;
+
+    --muted: 210 16% 95%;
+    --muted-foreground: 215 14% 45%;
+
+    --success: 142 71% 32%;
+    --success-foreground: 0 0% 100%;
+
+    --warning: 38 92% 50%;
+    --warning-foreground: 215 28% 12%;
+
+    --destructive: 0 72% 46%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 215 16% 88%;
+    --input: 215 16% 88%;
+    --ring: 215 32% 18%;
+
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    --background: 215 32% 9%;
+    --foreground: 210 20% 96%;
+
+    --card: 215 28% 12%;
+    --card-foreground: 210 20% 96%;
+
+    --primary: 38 92% 50%;
+    --primary-foreground: 215 28% 12%;
+
+    --secondary: 215 24% 18%;
+    --secondary-foreground: 210 20% 96%;
+
+    --accent: 38 92% 50%;
+    --accent-foreground: 215 28% 12%;
+
+    --muted: 215 24% 16%;
+    --muted-foreground: 215 14% 65%;
+
+    --success: 142 60% 42%;
+    --success-foreground: 0 0% 100%;
+
+    --warning: 38 92% 55%;
+    --warning-foreground: 215 28% 12%;
+
+    --destructive: 0 62% 50%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 215 24% 20%;
+    --input: 215 24% 20%;
+    --ring: 38 92% 50%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "cv11", "ss01";
+  }
+  /* Tabular numerals for all financial/numeric data — critical for an ERP */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer utilities {
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    @apply bg-border rounded-full;
+  }
+}
