@@ -4,8 +4,18 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/a
 
 class ApiError extends Error {
   status: number
-  constructor(message: string, status: number) {
-    super(message)
+  constructor(message: string | object, status: number) {
+    let msgStr = "Unknown error"
+    if (typeof message === "string") {
+      msgStr = message
+    } else if (Array.isArray(message) && message.length > 0 && message[0].msg) {
+      msgStr = message[0].msg
+    } else {
+      try {
+        msgStr = JSON.stringify(message)
+      } catch {}
+    }
+    super(msgStr)
     this.status = status
   }
 }

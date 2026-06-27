@@ -39,7 +39,7 @@ async def create_advance(
 ):
     """Record a salary advance (Kharchi). Automatically calculates monthly recovery."""
     supabase = get_supabase()
-    data = advance.model_dump()
+    data = advance.model_dump(mode="json")
     data["approved_by"] = current_user.id
 
     if data.get("recovery_method") == "installment" and data.get("recovery_installments", 1) > 0:
@@ -72,7 +72,7 @@ async def update_advance(
     current_user: CurrentUser = Depends(require_hr),
 ):
     supabase = get_supabase()
-    data = {k: v for k, v in advance.model_dump().items() if v is not None}
+    data = {k: v for k, v in advance.model_dump(mode="json").items() if v is not None}
     result = supabase.table("advances").update(data).eq("id", advance_id).execute()
     if not result.data:
         raise HTTPException(status_code=404, detail="Advance not found")

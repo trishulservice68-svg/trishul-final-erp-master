@@ -38,7 +38,7 @@ async def create_site(
     count_res = supabase.table("sites").select("id", count="exact").execute()
     site_code = f"SITE{str((count_res.count or 0) + 1).zfill(4)}"
 
-    data = site.model_dump()
+    data = site.model_dump(mode="json")
     data["site_code"] = site_code
 
     result = supabase.table("sites").insert(data).execute()
@@ -66,7 +66,7 @@ async def update_site(
     current_user: CurrentUser = Depends(require_operations),
 ):
     supabase = get_supabase()
-    data = {k: v for k, v in site.model_dump().items() if v is not None}
+    data = {k: v for k, v in site.model_dump(mode="json").items() if v is not None}
     result = supabase.table("sites").update(data).eq("id", site_id).execute()
     if not result.data:
         raise HTTPException(status_code=404, detail="Site not found")

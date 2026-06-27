@@ -1,13 +1,14 @@
 "use client"
 
 import { useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Topbar } from "@/components/layout/topbar"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { TableToolbar, TablePagination } from "@/components/modules/table-toolbar"
+import { ExpenseFormDialog } from "@/components/modules/expenses/expense-form-dialog"
 import { useCompanyFilter } from "@/hooks/use-company-filter"
 import { api } from "@/lib/api"
 import { formatCurrency, formatDate } from "@/lib/utils"
@@ -17,7 +18,9 @@ import { Plus, Receipt } from "lucide-react"
 export default function ExpensesPage() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState("")
+  const [formOpen, setFormOpen] = useState(false)
   const { companyId } = useCompanyFilter()
+  const queryClient = useQueryClient()
 
   const { data, isLoading } = useQuery({
     queryKey: ["expenses", page, companyId],
@@ -26,6 +29,8 @@ export default function ExpensesPage() {
         `/expenses/?page=${page}&page_size=20${companyId ? `&company_id=${companyId}` : ""}`
       ),
   })
+
+  const refetch = () => queryClient.invalidateQueries({ queryKey: ["expenses"] })
 
   const filtered = data?.items.filter((e) =>
     (e.description ?? "").toLowerCase().includes(search.toLowerCase()) ||
@@ -37,8 +42,14 @@ export default function ExpensesPage() {
       <Topbar
         title="Expenses"
         description="Fuel, office, uniform purchase, recruitment & misc."
-        actions={<Button><Plus className="h-4 w-4" />Add Expense</Button>}
+        actions={
+          <Button onClick={() => setFormOpen(true)}>
+            <Plus className="h-4 w-4" />Add Expense
+          </Button>
+        }
       />
+
+      <ExpenseFormDialog open={formOpen} onOpenChange={setFormOpen} onSuccess={refetch} />
 
       <div className="space-y-4 p-6">
         <TableToolbar search={search} onSearchChange={setSearch} placeholder="Search by vendor or description…" />

@@ -53,7 +53,7 @@ async def create_guard(
     count_res = supabase.table("guards").select("id", count="exact").execute()
     emp_code = f"TSG{str((count_res.count or 0) + 1).zfill(4)}"
 
-    data = guard.model_dump()
+    data = guard.model_dump(mode="json")
     data["employee_code"] = emp_code
 
     result = supabase.table("guards").insert(data).execute()
@@ -84,7 +84,7 @@ async def update_guard(
 ):
     """Update a guard."""
     supabase = get_supabase()
-    data = {k: v for k, v in guard.model_dump().items() if v is not None}
+    data = {k: v for k, v in guard.model_dump(mode="json").items() if v is not None}
     result = supabase.table("guards").update(data).eq("id", guard_id).execute()
     if not result.data:
         raise HTTPException(status_code=404, detail="Guard not found")

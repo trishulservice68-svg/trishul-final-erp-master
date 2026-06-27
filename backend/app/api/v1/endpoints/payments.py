@@ -45,7 +45,7 @@ async def record_payment(
 ):
     """Record a payment received against an invoice. Auto-updates invoice status."""
     supabase = get_supabase()
-    data = payment.model_dump()
+    data = payment.model_dump(mode="json")
     data["recorded_by"] = current_user.id
 
     result = supabase.table("payments").insert(data).execute()
@@ -78,7 +78,7 @@ async def update_payment(
     current_user: CurrentUser = Depends(require_accounts),
 ):
     supabase = get_supabase()
-    data = {k: v for k, v in payment.model_dump().items() if v is not None}
+    data = {k: v for k, v in payment.model_dump(mode="json").items() if v is not None}
     result = supabase.table("payments").update(data).eq("id", payment_id).execute()
     if not result.data:
         raise HTTPException(status_code=404, detail="Payment not found")

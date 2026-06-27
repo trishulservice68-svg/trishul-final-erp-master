@@ -39,7 +39,7 @@ async def issue_uniform(
 ):
     """Issue a uniform item to a guard. Deduction automatically impacts payroll."""
     supabase = get_supabase()
-    result = supabase.table("uniform_issuances").insert(uniform.model_dump()).execute()
+    result = supabase.table("uniform_issuances").insert(uniform.model_dump(mode="json")).execute()
     if not result.data:
         raise HTTPException(status_code=500, detail="Failed to issue uniform")
     return result.data[0]
@@ -52,7 +52,7 @@ async def update_uniform_issuance(
     current_user: CurrentUser = Depends(require_hr),
 ):
     supabase = get_supabase()
-    data = {k: v for k, v in uniform.model_dump().items() if v is not None}
+    data = {k: v for k, v in uniform.model_dump(mode="json").items() if v is not None}
     result = supabase.table("uniform_issuances").update(data).eq("id", issuance_id).execute()
     if not result.data:
         raise HTTPException(status_code=404, detail="Uniform issuance not found")

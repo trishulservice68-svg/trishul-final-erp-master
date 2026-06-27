@@ -16,16 +16,18 @@ import {
 } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { StatusBadge } from "@/components/modules/status-badge"
+import { AttendanceFormDialog } from "@/components/modules/attendance/attendance-form-dialog"
 import { api, API_BASE_URL } from "@/lib/api"
 import { createClient } from "@/lib/supabase/client"
 import type { Attendance, PaginatedResponse, Site } from "@/types"
-import { Upload, CalendarCheck } from "lucide-react"
+import { Upload, CalendarCheck, Plus } from "lucide-react"
 import { toast } from "sonner"
 
 export default function AttendancePage() {
   const [dateFilter, setDateFilter] = useState(new Date().toISOString().split("T")[0])
   const [siteFilter, setSiteFilter] = useState<string>("")
   const [uploading, setUploading] = useState(false)
+  const [formOpen, setFormOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
 
@@ -41,6 +43,8 @@ export default function AttendancePage() {
         `/attendance/?date_from=${dateFilter}&date_to=${dateFilter}${siteFilter ? `&site_id=${siteFilter}` : ""}&page_size=100`
       ),
   })
+
+  const refetch = () => queryClient.invalidateQueries({ queryKey: ["attendance"] })
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -66,7 +70,7 @@ export default function AttendancePage() {
       toast.success(`${result.success_count} records uploaded`, {
         description: result.error_count > 0 ? `${result.error_count} rows had errors` : undefined,
       })
-      queryClient.invalidateQueries({ queryKey: ["attendance"] })
+      refetch()
     } catch (err) {
       toast.error("Upload failed", { description: err instanceof Error ? err.message : undefined })
     } finally {
@@ -79,7 +83,7 @@ export default function AttendancePage() {
     <div>
       <Topbar
         title="Attendance"
-        description="Daily attendance tracking with bulk Excel upload"
+        description="Daily attendance tracking — manual entry or bulk Excel upload"
         actions={
           <>
             <input
@@ -89,13 +93,29 @@ export default function AttendancePage() {
               className="hidden"
               onChange={handleFileUpload}
             />
-            <Button variant="outline" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                if (!siteFilter) {
+                  toast.error("Select a site first", { description: "Choose a site from the filter below before uploading attendance" })
+                  return
+                }
+                fileInputRef.current?.click()
+              }}
+              disabled={uploading}
+            >
               <Upload className="h-4 w-4" />
               {uploading ? "Uploading…" : "Bulk Upload Excel"}
+            </Button>
+            <Button onClick={() => setFormOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Mark Attendance
             </Button>
           </>
         }
       />
+
+      <AttendanceFormDialog open={formOpen} onOpenChange={setFormOpen} onSuccess={refetch} />
 
       <div className="space-y-4 p-6">
         <div className="flex items-center gap-4">
@@ -155,7 +175,7 @@ export default function AttendancePage() {
         </Card>
 
         <p className="text-xs text-muted-foreground">
-          Excel format: Employee Code | Date (YYYY-MM-DD) | Shift | Status | OT Hours
+          Excel format: Employee Code | Date (YYYY-MM-DD) | Shift (day/night/rotating) | Status (present/absent/half_day/weekly_off/holiday/overtime) | OT Hours
         </p>
       </div>
     </div>

@@ -43,7 +43,7 @@ async def create_client(
     count_res = supabase.table("clients").select("id", count="exact").execute()
     client_code = f"CLT{str((count_res.count or 0) + 1).zfill(4)}"
 
-    data = client.model_dump()
+    data = client.model_dump(mode="json")
     data["client_code"] = client_code
 
     result = supabase.table("clients").insert(data).execute()
@@ -71,7 +71,7 @@ async def update_client(
     current_user: CurrentUser = Depends(require_operations),
 ):
     supabase = get_supabase()
-    data = {k: v for k, v in client.model_dump().items() if v is not None}
+    data = {k: v for k, v in client.model_dump(mode="json").items() if v is not None}
     result = supabase.table("clients").update(data).eq("id", client_id).execute()
     if not result.data:
         raise HTTPException(status_code=404, detail="Client not found")

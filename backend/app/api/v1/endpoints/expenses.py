@@ -44,7 +44,7 @@ async def create_expense(
     current_user: CurrentUser = Depends(require_accounts),
 ):
     supabase = get_supabase()
-    data = expense.model_dump()
+    data = expense.model_dump(mode="json")
     data["approved_by"] = current_user.id
     result = supabase.table("expenses").insert(data).execute()
     if not result.data:
@@ -59,7 +59,7 @@ async def update_expense(
     current_user: CurrentUser = Depends(require_accounts),
 ):
     supabase = get_supabase()
-    data = {k: v for k, v in expense.model_dump().items() if v is not None}
+    data = {k: v for k, v in expense.model_dump(mode="json").items() if v is not None}
     result = supabase.table("expenses").update(data).eq("id", expense_id).execute()
     if not result.data:
         raise HTTPException(status_code=404, detail="Expense not found")

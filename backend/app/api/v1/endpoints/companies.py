@@ -32,7 +32,7 @@ async def create_company(
     current_user: CurrentUser = Depends(require_admin),
 ):
     supabase = get_supabase()
-    result = supabase.table("companies").insert(company.model_dump()).execute()
+    result = supabase.table("companies").insert(company.model_dump(mode="json")).execute()
     if not result.data:
         raise HTTPException(status_code=500, detail="Failed to create company")
     return result.data[0]
@@ -57,7 +57,7 @@ async def update_company(
     current_user: CurrentUser = Depends(require_admin),
 ):
     supabase = get_supabase()
-    data = {k: v for k, v in company.model_dump().items() if v is not None}
+    data = {k: v for k, v in company.model_dump(mode="json").items() if v is not None}
     result = supabase.table("companies").update(data).eq("id", company_id).execute()
     if not result.data:
         raise HTTPException(status_code=404, detail="Company not found")

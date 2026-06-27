@@ -49,7 +49,7 @@ async def create_deployment(
         "end_date": date.today().isoformat(),
     }).eq("guard_id", deployment.guard_id).eq("is_active", True).execute()
 
-    result = supabase.table("deployments").insert(deployment.model_dump()).execute()
+    result = supabase.table("deployments").insert(deployment.model_dump(mode="json")).execute()
     if not result.data:
         raise HTTPException(status_code=500, detail="Failed to create deployment")
     return result.data[0]
@@ -62,7 +62,7 @@ async def update_deployment(
     current_user: CurrentUser = Depends(require_operations),
 ):
     supabase = get_supabase()
-    data = {k: v for k, v in deployment.model_dump().items() if v is not None}
+    data = {k: v for k, v in deployment.model_dump(mode="json").items() if v is not None}
     result = supabase.table("deployments").update(data).eq("id", deployment_id).execute()
     if not result.data:
         raise HTTPException(status_code=404, detail="Deployment not found")

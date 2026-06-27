@@ -46,7 +46,7 @@ async def mark_attendance(
     current_user: CurrentUser = Depends(require_operations),
 ):
     supabase = get_supabase()
-    data = attendance.model_dump()
+    data = attendance.model_dump(mode="json")
     data["created_by"] = current_user.id
 
     # Upsert: guard+date+shift is unique
@@ -65,7 +65,7 @@ async def bulk_mark_attendance(
     supabase = get_supabase()
     records = []
     for entry in bulk.entries:
-        record = entry.model_dump()
+        record = entry.model_dump(mode="json")
         record["created_by"] = current_user.id
         records.append(record)
 
@@ -150,7 +150,7 @@ async def update_attendance(
     current_user: CurrentUser = Depends(require_operations),
 ):
     supabase = get_supabase()
-    data = {k: v for k, v in attendance.model_dump().items() if v is not None}
+    data = {k: v for k, v in attendance.model_dump(mode="json").items() if v is not None}
     result = supabase.table("attendance").update(data).eq("id", attendance_id).execute()
     if not result.data:
         raise HTTPException(status_code=404, detail="Attendance record not found")

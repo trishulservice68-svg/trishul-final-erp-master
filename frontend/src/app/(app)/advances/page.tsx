@@ -1,13 +1,14 @@
 "use client"
 
 import { useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Topbar } from "@/components/layout/topbar"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { TableToolbar, TablePagination } from "@/components/modules/table-toolbar"
+import { AdvanceFormDialog } from "@/components/modules/advances/advance-form-dialog"
 import { api } from "@/lib/api"
 import { formatCurrency, formatDate } from "@/lib/utils"
 import type { Advance, PaginatedResponse } from "@/types"
@@ -16,11 +17,15 @@ import { Plus, Wallet } from "lucide-react"
 export default function AdvancesPage() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState("")
+  const [formOpen, setFormOpen] = useState(false)
+  const queryClient = useQueryClient()
 
   const { data, isLoading } = useQuery({
     queryKey: ["advances", page],
     queryFn: () => api.get<PaginatedResponse<Advance>>(`/advances/?page=${page}&page_size=20`),
   })
+
+  const refetch = () => queryClient.invalidateQueries({ queryKey: ["advances"] })
 
   const filtered = data?.items.filter((a) =>
     a.guards?.full_name.toLowerCase().includes(search.toLowerCase())
@@ -31,8 +36,14 @@ export default function AdvancesPage() {
       <Topbar
         title="Advances (Kharchi)"
         description="Salary advances with automatic payroll recovery"
-        actions={<Button><Plus className="h-4 w-4" />Record Advance</Button>}
+        actions={
+          <Button onClick={() => setFormOpen(true)}>
+            <Plus className="h-4 w-4" />Record Advance
+          </Button>
+        }
       />
+
+      <AdvanceFormDialog open={formOpen} onOpenChange={setFormOpen} onSuccess={refetch} />
 
       <div className="space-y-4 p-6">
         <TableToolbar search={search} onSearchChange={setSearch} placeholder="Search by guard name…" />

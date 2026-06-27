@@ -1,13 +1,14 @@
 "use client"
 
 import { useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Topbar } from "@/components/layout/topbar"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TableToolbar, TablePagination } from "@/components/modules/table-toolbar"
 import { StatusBadge } from "@/components/modules/status-badge"
+import { InvoiceFormDialog } from "@/components/modules/invoices/invoice-form-dialog"
 import { useCompanyFilter } from "@/hooks/use-company-filter"
 import { api } from "@/lib/api"
 import { formatCurrency, formatDate } from "@/lib/utils"
@@ -17,7 +18,9 @@ import { Plus, FileText } from "lucide-react"
 export default function InvoicesPage() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState("")
+  const [formOpen, setFormOpen] = useState(false)
   const { companyId } = useCompanyFilter()
+  const queryClient = useQueryClient()
 
   const { data, isLoading } = useQuery({
     queryKey: ["invoices", page, companyId],
@@ -26,6 +29,8 @@ export default function InvoicesPage() {
         `/invoices/?page=${page}&page_size=20${companyId ? `&company_id=${companyId}` : ""}`
       ),
   })
+
+  const refetch = () => queryClient.invalidateQueries({ queryKey: ["invoices"] })
 
   const filtered = data?.items.filter(
     (i) =>
@@ -38,8 +43,14 @@ export default function InvoicesPage() {
       <Topbar
         title="Invoices"
         description="Monthly client billing"
-        actions={<Button><Plus className="h-4 w-4" />Create Invoice</Button>}
+        actions={
+          <Button onClick={() => setFormOpen(true)}>
+            <Plus className="h-4 w-4" />Generate Invoice
+          </Button>
+        }
       />
+
+      <InvoiceFormDialog open={formOpen} onOpenChange={setFormOpen} onSuccess={refetch} />
 
       <div className="space-y-4 p-6">
         <TableToolbar search={search} onSearchChange={setSearch} placeholder="Search invoice number or client…" />
