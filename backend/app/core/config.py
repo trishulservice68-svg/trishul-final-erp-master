@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     # CORS
     ALLOWED_ORIGINS: List[str] = [
         "http://localhost:3000",
-        "https://trishul-erp.vercel.app",
+        "https://trishul-final-erp-master.vercel.app",
     ]
 
     # Google Sheets
