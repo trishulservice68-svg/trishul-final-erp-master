@@ -97,3 +97,41 @@
     @apply bg-border rounded-full;
   }
 }
+
+/* ============================================================
+   PRINT — invoice PDF export via the browser's Save-as-PDF.
+   Only .print-invoice is shown; app chrome (sidebar, toolbars,
+   anything tagged .no-print) is removed from the printed page.
+   ============================================================ */
+@media print {
+  /* Hide everything by default, then reveal only the invoice subtree */
+  body * {
+    visibility: hidden;
+  }
+  .print-invoice,
+  .print-invoice * {
+    visibility: visible;
+  }
+  .print-invoice {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    border-color: #000 !important;
+  }
+  /* Explicitly drop interactive chrome */
+  .no-print {
+    display: none !important;
+  }
+  /* Force black text / white background and preserve table borders */
+  .print-invoice {
+    color: #000 !important;
+    background: #fff !important;
+  }
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+}

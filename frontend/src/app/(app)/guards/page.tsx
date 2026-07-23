@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
 import { Topbar } from "@/components/layout/topbar"
 import { Button } from "@/components/ui/button"
@@ -18,8 +17,9 @@ import { TableToolbar, TablePagination } from "@/components/modules/table-toolba
 import { StatusBadge } from "@/components/modules/status-badge"
 import { api } from "@/lib/api"
 import { formatCurrency, formatDate } from "@/lib/utils"
+import { toast } from "sonner"
 import type { Guard, PaginatedResponse } from "@/types"
-import { Plus, ShieldCheck } from "lucide-react"
+import { Plus, ShieldCheck, Pencil, Trash2 } from "lucide-react"
 import { useDebounce } from "@/hooks/use-debounce"
 import { GuardFormDialog } from "@/components/modules/guards/guard-form-dialog"
 
@@ -27,6 +27,8 @@ export default function GuardsPage() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState("")
   const [formOpen, setFormOpen] = useState(false)
+  const [editGuard, setEditGuard] = useState<Guard | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const debouncedSearch = useDebounce(search, 350)
 
   const { data, isLoading, refetch } = useQuery({
@@ -37,13 +39,37 @@ export default function GuardsPage() {
       ),
   })
 
+  const openCreate = () => {
+    setEditGuard(null)
+    setFormOpen(true)
+  }
+
+  const openEdit = (guard: Guard) => {
+    setEditGuard(guard)
+    setFormOpen(true)
+  }
+
+  const handleDelete = async (guard: Guard) => {
+    if (!window.confirm(`Delete guard "${guard.full_name}"? This cannot be undone.`)) return
+    setDeletingId(guard.id)
+    try {
+      await api.delete(`/guards/${guard.id}`)
+      toast.success("Guard deleted")
+      refetch()
+    } catch (err) {
+      toast.error("Failed to delete guard", { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   return (
     <div>
       <Topbar
         title="Guards"
         description="Manage your security guard workforce"
         actions={
-          <Button onClick={() => setFormOpen(true)}>
+          <Button onClick={openCreate}>
             <Plus className="h-4 w-4" />
             Add Guard
           </Button>
@@ -63,7 +89,7 @@ export default function GuardsPage() {
                 <TableHead>Joining Date</TableHead>
                 <TableHead className="text-right">Basic Salary</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead></TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -85,18 +111,33 @@ export default function GuardsPage() {
                   <TableRow key={guard.id}>
                     <TableCell className="font-mono text-xs">{guard.employee_code}</TableCell>
                     <TableCell>
-                      <Link href={`/guards/${guard.id}`} className="font-medium text-foreground hover:text-accent">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(guard)}
+                        className="font-medium text-foreground hover:text-accent"
+                      >
                         {guard.full_name}
-                      </Link>
+                      </button>
                     </TableCell>
                     <TableCell className="tabular">{guard.mobile}</TableCell>
                     <TableCell>{formatDate(guard.joining_date)}</TableCell>
                     <TableCell className="tabular text-right">{formatCurrency(guard.basic_salary)}</TableCell>
                     <TableCell><StatusBadge status={guard.status} /></TableCell>
-                    <TableCell>
-                      <Button variant="ghost" size="sm" asChild>
-                        <Link href={`/guards/${guard.id}`}>View</Link>
-                      </Button>
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button variant="ghost" size="sm" onClick={() => openEdit(guard)}>
+                          <Pencil className="h-3.5 w-3.5" /> Edit
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive hover:text-destructive"
+                          onClick={() => handleDelete(guard)}
+                          disabled={deletingId === guard.id}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> {deletingId === guard.id ? "…" : "Delete"}
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))
@@ -117,7 +158,12 @@ export default function GuardsPage() {
         </Card>
       </div>
 
-      <GuardFormDialog open={formOpen} onOpenChange={setFormOpen} onSuccess={() => refetch()} />
+      <GuardFormDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        onSuccess={() => refetch()}
+        guard={editGuard ?? undefined}
+      />
     </div>
   )
 }

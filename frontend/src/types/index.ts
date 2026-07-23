@@ -90,6 +90,7 @@ export interface Guard {
   uan_number?: string
   esic_number?: string
   address?: string
+  current_address?: string
   status: EntityStatus
   created_at: string
 }
@@ -116,6 +117,18 @@ export interface Attendance {
   date: string
   shift: ShiftType
   status: AttendanceStatus
+  ot_hours: number
+  remarks?: string
+}
+
+export interface MonthlyAttendance {
+  id: string
+  guard_id: string
+  guards?: { full_name: string; employee_code: string }
+  month: string
+  total_working_days: number
+  present_days: number
+  absent_days: number
   ot_hours: number
   remarks?: string
 }
@@ -178,26 +191,68 @@ export interface PayrollEntry {
   net_salary: number
 }
 
+export interface InvoiceLineItem {
+  id?: string
+  invoice_id?: string
+  description: string
+  quantity: number
+  unit: string
+  rate: number
+  amount: number
+  sort_order?: number
+}
+
 export interface Invoice {
   id: string
   invoice_number: string
   client_id: string
-  clients?: { name: string; gst_number?: string }
+  clients?: {
+    name: string
+    gst_number?: string
+    contact_person?: string
+    mobile?: string
+    email?: string
+    billing_address?: string
+    billing_city?: string
+    billing_state?: string
+    billing_pincode?: string
+  }
   company_id: string
-  companies?: { name: string; gst_number?: string }
+  companies?: {
+    name: string
+    gst_number?: string
+    pan_number?: string
+    bank_name?: string
+    account_number?: string
+    ifsc_code?: string
+    branch_name?: string
+    address?: string
+    city?: string
+    state?: string
+    pincode?: string
+    phone?: string
+    email?: string
+  }
   billing_month: string
   num_guards: number
   rate_per_guard: number
   guard_charges: number
   ot_charges: number
   additional_charges: number
+  additional_charges_description?: string
   subtotal: number
   gst_applicable: boolean
+  gst_rate?: number
   gst_amount: number
   total_amount: number
   status: InvoiceStatus
   issued_date?: string
   due_date?: string
+  remarks?: string
+  notes?: string
+  consignee_name?: string
+  consignee_address?: string
+  line_items?: InvoiceLineItem[]
 }
 
 export interface Payment {

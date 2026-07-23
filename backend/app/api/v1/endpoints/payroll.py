@@ -35,6 +35,12 @@ async def generate_payroll(
     guards_result = supabase.table("guards").select("id, basic_salary, hra, allowance").eq("status", "active").is_("deleted_at", "null").execute()
     guards = guards_result.data
 
+    # Monthly attendance for this month, keyed by guard_id
+    monthly_res = supabase.table("monthly_attendance").select(
+        "guard_id, total_working_days, present_days, absent_days, ot_hours"
+    ).eq("month", month_start).execute()
+    monthly_by_guard = {m["guard_id"]: m for m in (monthly_res.data or [])}
+
     payroll_entries = []
     total_gross = 0
     total_deductions_sum = 0
@@ -46,24 +52,25 @@ async def generate_payroll(
         hra = float(guard.get("hra", 0))
         allowance = float(guard.get("allowance", 0))
 
-        # Get attendance for this guard this month
-        att_result = supabase.table("attendance").select("status, ot_hours").eq("guard_id", guard_id).gte("date", month_start).lte("date", month_end).execute()
-        att_data = att_result.data
+        # Get monthly attendance for this guard
+        att = monthly_by_guard.get(guard_id)
+        if not att:
+            continue  # No attendance recorded this month
 
-        days_present = sum(1 for a in att_data if a["status"] == "present")
-        days_half = sum(1 for a in att_data if a["status"] == "half_day")
-        days_absent = sum(1 for a in att_data if a["status"] == "absent")
-        ot_hours = sum(float(a.get("ot_hours", 0)) for a in att_data)
+        days_present = float(att.get("present_days", 0) or 0)
+        days_absent = float(att.get("absent_days", 0) or 0)
+        ot_hours = float(att.get("ot_hours", 0) or 0)
+        total_working_days = float(att.get("total_working_days", 0) or 0)
 
-        if days_present == 0 and days_half == 0:
-            continue  # Skip guards with zero attendance
+        if days_present == 0:
+            continue  # Skip guards with zero present days
 
-        # Calculate proportional salary
-        working_days = days_present + (days_half * 0.5)
-        per_day_basic = basic / days_in_month
-        earned_basic = per_day_basic * working_days
-        earned_hra = (hra / days_in_month) * working_days
-        earned_allowance = (allowance / days_in_month) * working_days
+        # Calculate proportional salary: per-day = basic / total working days entered
+        working_denominator = total_working_days if total_working_days > 0 else days_in_month
+        per_day_basic = basic / working_denominator
+        earned_basic = per_day_basic * days_present
+        earned_hra = (hra / working_denominator) * days_present
+        earned_allowance = (allowance / working_denominator) * days_present
 
         # OT: assume OT rate = basic / (26 * 8) per hour
         ot_rate = basic / (26 * 8)
@@ -103,7 +110,7 @@ async def generate_payroll(
             "payroll_month": month_start,
             "days_present": days_present,
             "days_absent": days_absent,
-            "days_half": days_half,
+            "days_half": 0,
             "ot_hours": ot_hours,
             "basic_salary": round(earned_basic, 2),
             "hra": round(earned_hra, 2),

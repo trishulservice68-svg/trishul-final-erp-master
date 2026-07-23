@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Topbar } from "@/components/layout/topbar"
 import { Button } from "@/components/ui/button"
@@ -67,14 +68,15 @@ export default function InvoicesPage() {
                 <TableHead className="text-right">Total</TableHead>
                 <TableHead>Due Date</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead className="text-right">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow><TableCell colSpan={8} className="py-10 text-center text-sm text-muted-foreground">Loading…</TableCell></TableRow>
+                <TableRow><TableCell colSpan={9} className="py-10 text-center text-sm text-muted-foreground">Loading…</TableCell></TableRow>
               ) : filtered?.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="py-10 text-center text-sm text-muted-foreground">
+                  <TableCell colSpan={9} className="py-10 text-center text-sm text-muted-foreground">
                     <FileText className="mx-auto mb-2 h-8 w-8 text-muted-foreground/40" />
                     No invoices found.
                   </TableCell>
@@ -82,7 +84,11 @@ export default function InvoicesPage() {
               ) : (
                 filtered?.map((inv) => (
                   <TableRow key={inv.id}>
-                    <TableCell className="font-mono text-xs">{inv.invoice_number}</TableCell>
+                    <TableCell className="font-mono text-xs">
+                      <Link href={`/invoices/${inv.id}`} className="hover:text-accent hover:underline">
+                        {inv.invoice_number}
+                      </Link>
+                    </TableCell>
                     <TableCell className="font-medium">{inv.clients?.name}</TableCell>
                     <TableCell>{formatDate(inv.billing_month)}</TableCell>
                     <TableCell className="tabular text-right">{inv.num_guards}</TableCell>
@@ -90,6 +96,11 @@ export default function InvoicesPage() {
                     <TableCell className="tabular text-right font-semibold">{formatCurrency(inv.total_amount)}</TableCell>
                     <TableCell className="text-sm">{formatDate(inv.due_date)}</TableCell>
                     <TableCell><StatusBadge status={inv.status} /></TableCell>
+                    <TableCell className="text-right">
+                      <Button variant="ghost" size="sm" asChild>
+                        <Link href={`/invoices/${inv.id}`}>View</Link>
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))
               )}

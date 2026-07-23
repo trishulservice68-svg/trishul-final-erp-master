@@ -26,6 +26,7 @@ class GuardBase(BaseModel):
     uan_number: Optional[str] = None
     esic_number: Optional[str] = None
     address: Optional[str] = None
+    current_address: Optional[str] = None
     city: Optional[str] = None
     state: Optional[str] = None
     pincode: Optional[str] = None
@@ -57,6 +58,7 @@ class GuardUpdate(BaseModel):
     uan_number: Optional[str] = None
     esic_number: Optional[str] = None
     address: Optional[str] = None
+    current_address: Optional[str] = None
     city: Optional[str] = None
     state: Optional[str] = None
     pincode: Optional[str] = None

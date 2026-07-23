@@ -6,7 +6,14 @@ import openpyxl
 
 from app.core.auth import get_current_user, require_operations, CurrentUser
 from app.core.database import get_supabase
-from app.schemas.attendance import AttendanceCreate, AttendanceUpdate, AttendanceResponse, AttendanceBulkCreate
+from app.schemas.attendance import (
+    AttendanceCreate,
+    AttendanceUpdate,
+    AttendanceResponse,
+    AttendanceBulkCreate,
+    MonthlyAttendanceBulk,
+    MonthlyAttendanceUpdate,
+)
 
 router = APIRouter()
 
@@ -141,6 +148,77 @@ async def upload_attendance_excel(
         "error_count": len(errors),
         "errors": errors[:50],  # limit errors shown
     }
+
+
+# ------------------------------------------------------------
+# Monthly attendance (one record per guard per month)
+# NOTE: declared before /{attendance_id} routes so "/monthly"
+# is not captured as an attendance id.
+# ------------------------------------------------------------
+@router.get("/monthly")
+async def list_monthly_attendance(
+    month: Optional[str] = None,  # YYYY-MM
+    guard_id: Optional[str] = None,
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    supabase = get_supabase()
+    query = supabase.table("monthly_attendance").select(
+        "*, guards(full_name, employee_code)"
+    )
+    if month:
+        query = query.eq("month", f"{month}-01")
+    if guard_id:
+        query = query.eq("guard_id", guard_id)
+    query = query.order("month", desc=True)
+    result = query.execute()
+    return {"items": result.data}
+
+
+@router.post("/monthly")
+async def save_monthly_attendance(
+    bulk: MonthlyAttendanceBulk,
+    current_user: CurrentUser = Depends(require_operations),
+):
+    """Bulk create/update monthly attendance for a month (upsert per guard)."""
+    supabase = get_supabase()
+    month_date = f"{bulk.month}-01"
+    records = []
+    for entry in bulk.entries:
+        record = entry.model_dump(mode="json")
+        record["month"] = month_date
+        record["created_by"] = current_user.id
+        records.append(record)
+
+    if not records:
+        return {"message": "No records to save", "count": 0}
+
+    result = supabase.table("monthly_attendance").upsert(
+        records, on_conflict="guard_id,month"
+    ).execute()
+    return {"message": f"{len(result.data)} monthly records saved", "count": len(result.data)}
+
+
+@router.put("/monthly/{record_id}")
+async def update_monthly_attendance(
+    record_id: str,
+    payload: MonthlyAttendanceUpdate,
+    current_user: CurrentUser = Depends(require_operations),
+):
+    supabase = get_supabase()
+    data = {k: v for k, v in payload.model_dump(mode="json").items() if v is not None}
+    result = supabase.table("monthly_attendance").update(data).eq("id", record_id).execute()
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Monthly attendance record not found")
+    return result.data[0]
+
+
+@router.delete("/monthly/{record_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_monthly_attendance(
+    record_id: str,
+    current_user: CurrentUser = Depends(require_operations),
+):
+    supabase = get_supabase()
+    supabase.table("monthly_attendance").delete().eq("id", record_id).execute()
 
 
 @router.put("/{attendance_id}", response_model=AttendanceResponse)

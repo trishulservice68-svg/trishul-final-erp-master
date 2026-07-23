@@ -51,3 +51,28 @@ class AttendanceResponse(AttendanceBase):
 
     class Config:
         from_attributes = True
+
+
+# ------------------------------------------------------------
+# Monthly attendance (one record per guard per month)
+# ------------------------------------------------------------
+class MonthlyAttendanceEntry(BaseModel):
+    guard_id: str
+    total_working_days: float = 26
+    present_days: float = 0
+    absent_days: float = 0
+    ot_hours: float = 0
+    remarks: Optional[str] = None
+
+
+class MonthlyAttendanceBulk(BaseModel):
+    month: str  # "YYYY-MM"
+    entries: List[MonthlyAttendanceEntry]
+
+
+class MonthlyAttendanceUpdate(BaseModel):
+    total_working_days: Optional[float] = None
+    present_days: Optional[float] = None
+    absent_days: Optional[float] = None
+    ot_hours: Optional[float] = None
+    remarks: Optional[str] = None
