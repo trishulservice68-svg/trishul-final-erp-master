@@ -13,14 +13,17 @@ import { useCompanyFilter } from "@/hooks/use-company-filter"
 import { useDebounce } from "@/hooks/use-debounce"
 import { api } from "@/lib/api"
 import { formatDate } from "@/lib/utils"
+import { toast } from "sonner"
 import type { Client, PaginatedResponse } from "@/types"
-import { Plus, Users2 } from "lucide-react"
+import { Plus, Users2, Pencil, Trash2 } from "lucide-react"
 import { ClientFormDialog } from "@/components/modules/clients/client-form-dialog"
 
 export default function ClientsPage() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState("")
   const [formOpen, setFormOpen] = useState(false)
+  const [editClient, setEditClient] = useState<Client | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const { companyId } = useCompanyFilter()
   const debouncedSearch = useDebounce(search, 350)
 
@@ -32,13 +35,37 @@ export default function ClientsPage() {
       ),
   })
 
+  const openCreate = () => {
+    setEditClient(null)
+    setFormOpen(true)
+  }
+
+  const openEdit = (client: Client) => {
+    setEditClient(client)
+    setFormOpen(true)
+  }
+
+  const handleDelete = async (client: Client) => {
+    if (!window.confirm(`Delete client "${client.name}"? This cannot be undone.`)) return
+    setDeletingId(client.id)
+    try {
+      await api.delete(`/clients/${client.id}`)
+      toast.success("Client deleted")
+      refetch()
+    } catch (err) {
+      toast.error("Failed to delete client", { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   return (
     <div>
       <Topbar
         title="Clients"
         description="~60 active clients across all entities"
         actions={
-          <Button onClick={() => setFormOpen(true)}>
+          <Button onClick={openCreate}>
             <Plus className="h-4 w-4" />
             Add Client
           </Button>
@@ -59,14 +86,15 @@ export default function ClientsPage() {
                 <TableHead>Billing Cycle</TableHead>
                 <TableHead>Contract End</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow><TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">Loading clients…</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} className="py-10 text-center text-sm text-muted-foreground">Loading clients…</TableCell></TableRow>
               ) : data?.items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
+                  <TableCell colSpan={8} className="py-10 text-center text-sm text-muted-foreground">
                     <Users2 className="mx-auto mb-2 h-8 w-8 text-muted-foreground/40" />
                     No clients found.
                   </TableCell>
@@ -85,6 +113,22 @@ export default function ClientsPage() {
                     <TableCell className="text-sm capitalize">{client.billing_cycle}</TableCell>
                     <TableCell className="text-sm">{formatDate(client.contract_end_date)}</TableCell>
                     <TableCell><StatusBadge status={client.status} /></TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button variant="ghost" size="sm" onClick={() => openEdit(client)}>
+                          <Pencil className="h-3.5 w-3.5" /> Edit
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive hover:text-destructive"
+                          onClick={() => handleDelete(client)}
+                          disabled={deletingId === client.id}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> {deletingId === client.id ? "…" : "Delete"}
+                        </Button>
+                      </div>
+                    </TableCell>
                   </TableRow>
                 ))
               )}
@@ -98,7 +142,12 @@ export default function ClientsPage() {
         </Card>
       </div>
 
-      <ClientFormDialog open={formOpen} onOpenChange={setFormOpen} onSuccess={() => refetch()} />
+      <ClientFormDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        onSuccess={() => refetch()}
+        client={editClient ?? undefined}
+      />
     </div>
   )
 }

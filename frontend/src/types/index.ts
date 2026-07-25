@@ -48,6 +48,7 @@ export interface Client {
   billing_address?: string
   billing_city?: string
   billing_state?: string
+  billing_pincode?: string
   gst_number?: string
   company_id: string
   companies?: { name: string }
@@ -56,7 +57,9 @@ export interface Client {
   billing_cycle: string
   payment_terms_days: number
   status: EntityStatus
+  notes?: string
   created_at: string
+  updated_at: string
 }
 
 export interface Site {
@@ -65,11 +68,16 @@ export interface Site {
   name: string
   address?: string
   city?: string
+  state?: string
+  pincode?: string
   client_id: string
   clients?: { name: string; company_id: string }
   guards_required: number
   shift_structure: ShiftType
   status: EntityStatus
+  notes?: string
+  created_at: string
+  updated_at: string
 }
 
 export interface Guard {
@@ -160,6 +168,23 @@ export interface UniformIssuance {
   deduction_amount: number
   total_deducted: number
   balance_deduction: number
+}
+
+export interface Payslip {
+  id: string
+  guard_id: string
+  guards?: { full_name: string; employee_code: string }
+  month: string
+  days_present: number
+  days_absent: number
+  total_working_days: number
+  basic_salary: number
+  absent_deduction: number
+  advance_deduction: number
+  gross_pay: number
+  net_pay: number
+  status: string
+  generated_at: string
 }
 
 export interface PayrollRun {

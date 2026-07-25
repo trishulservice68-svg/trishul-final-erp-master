@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useQuery } from "@tanstack/react-query"
 import {
   Dialog,
@@ -22,12 +22,13 @@ import {
 } from "@/components/ui/select"
 import { api } from "@/lib/api"
 import { toast } from "sonner"
-import type { Company } from "@/types"
+import type { Company, Client } from "@/types"
 
 interface ClientFormDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSuccess: () => void
+  client?: Client
 }
 
 const initialForm = {
@@ -48,7 +49,8 @@ const initialForm = {
   notes: "",
 }
 
-export function ClientFormDialog({ open, onOpenChange, onSuccess }: ClientFormDialogProps) {
+export function ClientFormDialog({ open, onOpenChange, onSuccess, client }: ClientFormDialogProps) {
+  const isEdit = !!client
   const [loading, setLoading] = useState(false)
   const [form, setForm] = useState({ ...initialForm })
 
@@ -57,24 +59,57 @@ export function ClientFormDialog({ open, onOpenChange, onSuccess }: ClientFormDi
     queryFn: () => api.get<Company[]>("/companies/?status=active"),
   })
 
+  useEffect(() => {
+    if (!open) return
+    if (client) {
+      setForm({
+        name: client.name ?? "",
+        contact_person: client.contact_person ?? "",
+        mobile: client.mobile ?? "",
+        email: client.email ?? "",
+        billing_address: client.billing_address ?? "",
+        billing_city: client.billing_city ?? "",
+        billing_state: client.billing_state ?? "",
+        billing_pincode: client.billing_pincode ?? "",
+        gst_number: client.gst_number ?? "",
+        company_id: client.company_id ?? "",
+        contract_start_date: client.contract_start_date?.slice(0, 10) ?? "",
+        contract_end_date: client.contract_end_date?.slice(0, 10) ?? "",
+        billing_cycle: client.billing_cycle ?? "monthly",
+        payment_terms_days: String(client.payment_terms_days ?? "30"),
+        notes: client.notes ?? "",
+      })
+    } else {
+      setForm({ ...initialForm })
+    }
+  }, [open, client])
+
   const update = (field: string, value: string) => setForm((f) => ({ ...f, [field]: value }))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
     try {
-      await api.post("/clients/", {
+      const body = {
         ...form,
         payment_terms_days: parseInt(form.payment_terms_days || "30"),
         contract_start_date: form.contract_start_date || null,
         contract_end_date: form.contract_end_date || null,
-      })
-      toast.success("Client added successfully")
+      }
+      if (isEdit && client) {
+        await api.put(`/clients/${client.id}`, body)
+        toast.success("Client updated successfully")
+      } else {
+        await api.post("/clients/", body)
+        toast.success("Client added successfully")
+      }
       onSuccess()
       onOpenChange(false)
-      setForm({ ...initialForm })
+      if (!isEdit) setForm({ ...initialForm })
     } catch (err) {
-      toast.error("Failed to add client", { description: err instanceof Error ? err.message : undefined })
+      toast.error(isEdit ? "Failed to update client" : "Failed to add client", {
+        description: err instanceof Error ? err.message : undefined,
+      })
     } finally {
       setLoading(false)
     }
@@ -84,8 +119,10 @@ export function ClientFormDialog({ open, onOpenChange, onSuccess }: ClientFormDi
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Add New Client</DialogTitle>
-          <DialogDescription>Enter client details. Client code will be auto-generated.</DialogDescription>
+          <DialogTitle>{isEdit ? "Edit Client" : "Add New Client"}</DialogTitle>
+          <DialogDescription>
+            {isEdit ? "Update client details." : "Enter client details. Client code will be auto-generated."}
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
@@ -186,7 +223,7 @@ export function ClientFormDialog({ open, onOpenChange, onSuccess }: ClientFormDi
               Cancel
             </Button>
             <Button type="submit" disabled={loading || !form.company_id}>
-              {loading ? "Saving…" : "Save Client"}
+              {loading ? "Saving…" : isEdit ? "Save Changes" : "Save Client"}
             </Button>
           </DialogFooter>
         </form>

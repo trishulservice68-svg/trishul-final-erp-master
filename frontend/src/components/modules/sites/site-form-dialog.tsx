@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useQuery } from "@tanstack/react-query"
 import {
   Dialog,
@@ -22,12 +22,13 @@ import {
 } from "@/components/ui/select"
 import { api } from "@/lib/api"
 import { toast } from "sonner"
-import type { Client, PaginatedResponse } from "@/types"
+import type { Client, PaginatedResponse, Site } from "@/types"
 
 interface SiteFormDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSuccess: () => void
+  site?: Site
 }
 
 const initialForm = {
@@ -42,7 +43,8 @@ const initialForm = {
   notes: "",
 }
 
-export function SiteFormDialog({ open, onOpenChange, onSuccess }: SiteFormDialogProps) {
+export function SiteFormDialog({ open, onOpenChange, onSuccess, site }: SiteFormDialogProps) {
+  const isEdit = !!site
   const [loading, setLoading] = useState(false)
   const [form, setForm] = useState({ ...initialForm })
 
@@ -51,22 +53,49 @@ export function SiteFormDialog({ open, onOpenChange, onSuccess }: SiteFormDialog
     queryFn: () => api.get<PaginatedResponse<Client>>("/clients/?status=active&page_size=100"),
   })
 
+  useEffect(() => {
+    if (!open) return
+    if (site) {
+      setForm({
+        name: site.name ?? "",
+        address: site.address ?? "",
+        city: site.city ?? "",
+        state: site.state ?? "",
+        pincode: site.pincode ?? "",
+        client_id: site.client_id ?? "",
+        guards_required: String(site.guards_required ?? "1"),
+        shift_structure: site.shift_structure ?? "day",
+        notes: site.notes ?? "",
+      })
+    } else {
+      setForm({ ...initialForm })
+    }
+  }, [open, site])
+
   const update = (field: string, value: string) => setForm((f) => ({ ...f, [field]: value }))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
     try {
-      await api.post("/sites/", {
+      const body = {
         ...form,
         guards_required: parseInt(form.guards_required || "1"),
-      })
-      toast.success("Site added successfully")
+      }
+      if (isEdit && site) {
+        await api.put(`/sites/${site.id}`, body)
+        toast.success("Site updated successfully")
+      } else {
+        await api.post("/sites/", body)
+        toast.success("Site added successfully")
+      }
       onSuccess()
       onOpenChange(false)
-      setForm({ ...initialForm })
+      if (!isEdit) setForm({ ...initialForm })
     } catch (err) {
-      toast.error("Failed to add site", { description: err instanceof Error ? err.message : undefined })
+      toast.error(isEdit ? "Failed to update site" : "Failed to add site", {
+        description: err instanceof Error ? err.message : undefined,
+      })
     } finally {
       setLoading(false)
     }
@@ -76,8 +105,10 @@ export function SiteFormDialog({ open, onOpenChange, onSuccess }: SiteFormDialog
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>Add New Site</DialogTitle>
-          <DialogDescription>Enter site details. Site code will be auto-generated.</DialogDescription>
+          <DialogTitle>{isEdit ? "Edit Site" : "Add New Site"}</DialogTitle>
+          <DialogDescription>
+            {isEdit ? "Update site details." : "Enter site details. Site code will be auto-generated."}
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
@@ -152,7 +183,7 @@ export function SiteFormDialog({ open, onOpenChange, onSuccess }: SiteFormDialog
               Cancel
             </Button>
             <Button type="submit" disabled={loading || !form.client_id}>
-              {loading ? "Saving…" : "Save Site"}
+              {loading ? "Saving…" : isEdit ? "Save Changes" : "Save Site"}
             </Button>
           </DialogFooter>
         </form>

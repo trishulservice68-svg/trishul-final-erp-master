@@ -12,192 +12,150 @@ router = APIRouter()
 @router.post("/generate")
 async def generate_payroll(
     payroll_month: str,  # YYYY-MM
-    company_id: str,
     current_user: CurrentUser = Depends(require_accounts),
 ):
     """
-    Generate payroll for a given month and company.
-    Pulls attendance, advances, and uniform deductions automatically.
+    Generate payslips for a given month.
+    - Creates one payslip row per guard who has monthly_attendance for that month
+    - If a payslip already exists for a guard+month, it is UPSERTED (regenerated)
+    - Only blocks current month (can't generate for a month that hasn't ended)
+    - Calculation: Gross = Basic Salary - Absent Deduction; Net = Gross - Kharchi
     """
     supabase = get_supabase()
 
     month_start = f"{payroll_month}-01"
     year, month = payroll_month.split("-")
     days_in_month = calendar.monthrange(int(year), int(month))[1]
-    month_end = f"{payroll_month}-{days_in_month}"
 
-    # Check if payroll already exists
-    existing = supabase.table("payroll_runs").select("id").eq("payroll_month", month_start).eq("company_id", company_id).execute()
-    if existing.data:
-        raise HTTPException(status_code=400, detail="Payroll already exists for this month. Delete or reset to regenerate.")
+    # ---------- VALIDATION ----------
+    today = date.today()
+    current_month_str = today.strftime("%Y-%m")
+    if payroll_month == current_month_str:
+        raise HTTPException(status_code=400, detail=f"Cannot generate payslip for current month ({payroll_month}). Pick a month that has ended.")
+    if payroll_month > current_month_str:
+        raise HTTPException(status_code=400, detail=f"Cannot generate payslip for future month ({payroll_month}).")
 
-    # Get all active guards (we need to figure out which guards are linked to this company via their site deployments)
-    guards_result = supabase.table("guards").select("id, basic_salary, hra, allowance").eq("status", "active").is_("deleted_at", "null").execute()
-    guards = guards_result.data
-
-    # Monthly attendance for this month, keyed by guard_id
+    # ---------- FETCH ATTENDANCE ----------
     monthly_res = supabase.table("monthly_attendance").select(
-        "guard_id, total_working_days, present_days, absent_days, ot_hours"
+        "guard_id, total_working_days, present_days, absent_days"
     ).eq("month", month_start).execute()
     monthly_by_guard = {m["guard_id"]: m for m in (monthly_res.data or [])}
 
-    payroll_entries = []
-    total_gross = 0
-    total_deductions_sum = 0
-    total_net = 0
+    if not monthly_by_guard:
+        raise HTTPException(status_code=400, detail=f"No attendance records found for {payroll_month}. Fill attendance first.")
 
-    for guard in guards:
-        guard_id = guard["id"]
+    # ---------- FETCH GUARDS ----------
+    guard_ids = list(monthly_by_guard.keys())
+    guards_result = supabase.table("guards").select(
+        "id, full_name, basic_salary"
+    ).in_("id", guard_ids).is_("deleted_at", "null").execute()
+    guards_by_id = {g["id"]: g for g in (guards_result.data or [])}
+
+    # ---------- CALCULATE & UPSERT PAYSLIPS ----------
+    payslips_processed = 0
+
+    for guard_id, att in monthly_by_guard.items():
+        guard = guards_by_id.get(guard_id)
+        if not guard:
+            continue
+
         basic = float(guard.get("basic_salary", 0))
-        hra = float(guard.get("hra", 0))
-        allowance = float(guard.get("allowance", 0))
-
-        # Get monthly attendance for this guard
-        att = monthly_by_guard.get(guard_id)
-        if not att:
-            continue  # No attendance recorded this month
-
         days_present = float(att.get("present_days", 0) or 0)
         days_absent = float(att.get("absent_days", 0) or 0)
-        ot_hours = float(att.get("ot_hours", 0) or 0)
         total_working_days = float(att.get("total_working_days", 0) or 0)
 
         if days_present == 0:
-            continue  # Skip guards with zero present days
+            continue
 
-        # Calculate proportional salary: per-day = basic / total working days entered
-        working_denominator = total_working_days if total_working_days > 0 else days_in_month
-        per_day_basic = basic / working_denominator
-        earned_basic = per_day_basic * days_present
-        earned_hra = (hra / working_denominator) * days_present
-        earned_allowance = (allowance / working_denominator) * days_present
+        if total_working_days == 0:
+            total_working_days = days_in_month
 
-        # OT: assume OT rate = basic / (26 * 8) per hour
-        ot_rate = basic / (26 * 8)
-        ot_amount = ot_hours * ot_rate * 2  # 2x rate for OT
+        # GROSS = Basic Salary - Absent Deduction
+        per_day = basic / total_working_days
+        absent_deduction = per_day * days_absent
+        gross_pay = basic - absent_deduction
 
-        gross = earned_basic + earned_hra + earned_allowance + ot_amount
-
-        # Advances
-        adv_result = supabase.table("advances").select("id, balance_outstanding, recovery_per_month").eq("guard_id", guard_id).eq("is_fully_recovered", False).execute()
+        # KHARCHI deduction
+        adv_result = supabase.table("advances").select("id, balance_outstanding, recovery_per_month, total_recovered").eq(
+            "guard_id", guard_id
+        ).eq("is_fully_recovered", False).execute()
         advance_deduction = 0
+        advance_updates = []
+
         for adv in adv_result.data:
             monthly_recovery = float(adv.get("recovery_per_month") or adv.get("balance_outstanding") or 0)
-            advance_deduction += min(monthly_recovery, float(adv["balance_outstanding"] or 0))
+            bal_outstanding = float(adv.get("balance_outstanding", 0))
+            recovery_amount = min(monthly_recovery, bal_outstanding)
+            if recovery_amount <= 0:
+                continue
+            advance_deduction += recovery_amount
+            advance_updates.append({
+                "id": adv["id"],
+                "amount": recovery_amount,
+                "total_recovered_before": float(adv.get("total_recovered", 0)),
+                "balance_before": bal_outstanding,
+            })
 
-        # Uniform deductions
-        uni_result = supabase.table("uniform_issuances").select("balance_deduction, deduction_amount, deduction_months").eq("guard_id", guard_id).execute()
-        uniform_deduction = 0
-        for uni in uni_result.data:
-            if float(uni.get("balance_deduction", 0)) > 0:
-                monthly_ded = float(uni["deduction_amount"]) / max(uni.get("deduction_months", 1), 1)
-                uniform_deduction += min(monthly_ded, float(uni["balance_deduction"]))
+        net_pay = max(gross_pay - advance_deduction, 0)
 
-        # PF (12% of basic, if applicable)
-        pf_deduction = round(earned_basic * 0.12, 2) if earned_basic > 0 else 0
-        # ESIC (0.75% of gross if gross <= 21000)
-        esic_deduction = round(gross * 0.0075, 2) if gross <= 21000 else 0
-
-        total_ded = advance_deduction + uniform_deduction + pf_deduction + esic_deduction
-        net = max(gross - total_ded, 0)
-
-        total_gross += gross
-        total_deductions_sum += total_ded
-        total_net += net
-
-        payroll_entries.append({
+        # UPSERT the payslip record
+        supabase.table("payslips").upsert({
             "guard_id": guard_id,
-            "payroll_month": month_start,
+            "month": month_start,
             "days_present": days_present,
             "days_absent": days_absent,
-            "days_half": 0,
-            "ot_hours": ot_hours,
-            "basic_salary": round(earned_basic, 2),
-            "hra": round(earned_hra, 2),
-            "allowance": round(earned_allowance, 2),
-            "ot_amount": round(ot_amount, 2),
-            "gross_salary": round(gross, 2),
+            "total_working_days": total_working_days,
+            "basic_salary": basic,
+            "absent_deduction": round(absent_deduction, 2),
             "advance_deduction": round(advance_deduction, 2),
-            "uniform_deduction": round(uniform_deduction, 2),
-            "pf_deduction": pf_deduction,
-            "esic_deduction": esic_deduction,
-            "other_deduction": 0,
-            "total_deductions": round(total_ded, 2),
-            "net_salary": round(net, 2),
-        })
+            "gross_pay": round(gross_pay, 2),
+            "net_pay": round(net_pay, 2),
+            "status": "pending",
+        }, on_conflict="guard_id,month").execute()
 
-    # Create payroll run
-    run_result = supabase.table("payroll_runs").insert({
-        "payroll_month": month_start,
-        "company_id": company_id,
-        "total_guards": len(payroll_entries),
-        "total_gross": round(total_gross, 2),
-        "total_deductions": round(total_deductions_sum, 2),
-        "total_net": round(total_net, 2),
-        "status": "draft",
-        "generated_at": datetime.utcnow().isoformat(),
-        "generated_by": current_user.id,
-    }).execute()
+        # Update advance recoveries
+        for au in advance_updates:
+            new_total = au["total_recovered_before"] + au["amount"]
+            supabase.table("advances").update({"total_recovered": round(new_total, 2)}).eq("id", au["id"]).execute()
+            if au["balance_before"] - au["amount"] <= 0.01:
+                supabase.table("advances").update({"is_fully_recovered": True}).eq("id", au["id"]).execute()
 
-    run_id = run_result.data[0]["id"]
-
-    # Insert entries with run_id
-    for entry in payroll_entries:
-        entry["payroll_run_id"] = run_id
-
-    if payroll_entries:
-        supabase.table("payroll_entries").insert(payroll_entries).execute()
+        payslips_processed += 1
 
     return {
-        "message": "Payroll generated successfully",
-        "run_id": run_id,
-        "total_guards": len(payroll_entries),
-        "total_gross": round(total_gross, 2),
-        "total_net": round(total_net, 2),
+        "message": "Payslips generated successfully",
+        "month": payroll_month,
+        "total_guards": payslips_processed,
     }
 
 
-@router.get("/runs")
-async def list_payroll_runs(
-    company_id: Optional[str] = None,
-    page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=50),
+@router.get("/payslips")
+async def list_payslips(
+    month: str = Query(...),  # YYYY-MM
     current_user: CurrentUser = Depends(get_current_user),
 ):
-    """List all payroll runs."""
+    """Get all payslips for a given month — one row per guard."""
     supabase = get_supabase()
-    query = supabase.table("payroll_runs").select("*, companies(name)", count="exact")
-    if company_id:
-        query = query.eq("company_id", company_id)
-    query = query.order("payroll_month", desc=True)
-    query = query.range((page - 1) * page_size, page * page_size - 1)
-    result = query.execute()
-    return {"items": result.data, "total": result.count}
+    month_start = f"{month}-01"
+
+    result = supabase.table("payslips").select(
+        "*, guards(full_name, employee_code)"
+    ).eq("month", month_start).order("generated_at", desc=False).execute()
+
+    return {"items": result.data}
 
 
-@router.get("/runs/{run_id}/entries")
-async def get_payroll_entries(
-    run_id: str,
-    current_user: CurrentUser = Depends(get_current_user),
+@router.put("/payslips/{payslip_id}/status")
+async def update_payslip_status(
+    payslip_id: str,
+    status: str = Query(..., regex="^(pending|paid|hold)$"),
+    current_user: CurrentUser = Depends(require_accounts),
 ):
-    """Get all payroll entries for a run."""
+    """Update individual payslip status: pending, paid, or hold."""
     supabase = get_supabase()
-    result = supabase.table("payroll_entries").select("*, guards(full_name, employee_code, bank_name, account_number, ifsc_code)").eq("payroll_run_id", run_id).execute()
-    return result.data
+    existing = supabase.table("payslips").select("id").eq("id", payslip_id).execute()
+    if not existing.data:
+        raise HTTPException(status_code=404, detail="Payslip not found")
 
-
-@router.get("/runs/{run_id}/salary-register")
-async def salary_register(
-    run_id: str,
-    current_user: CurrentUser = Depends(get_current_user),
-):
-    """Generate salary register data for export."""
-    supabase = get_supabase()
-    result = supabase.table("payroll_entries").select(
-        "payroll_month, days_present, days_absent, days_half, ot_hours, basic_salary, hra, allowance, ot_amount, gross_salary, advance_deduction, uniform_deduction, pf_deduction, esic_deduction, total_deductions, net_salary, guards(employee_code, full_name, bank_name, account_number, ifsc_code)"
-    ).eq("payroll_run_id", run_id).execute()
-
-    return {
-        "run_id": run_id,
-        "entries": result.data,
-    }
+    supabase.table("payslips").update({"status": status}).eq("id", payslip_id).execute()
+    return {"message": f"Payslip status updated to '{status}'"}
