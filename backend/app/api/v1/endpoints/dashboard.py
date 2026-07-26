@@ -12,17 +12,34 @@ router = APIRouter()
 @router.get("/summary")
 async def dashboard_summary(
     company_id: Optional[str] = None,
+    month: Optional[str] = None,  # YYYY-MM — if not provided, defaults to current month
     current_user: CurrentUser = Depends(get_current_user),
 ):
     """
-    Main dashboard: financial + operational KPIs.
-    If company_id is provided, scoped to that company.
-    Otherwise returns group consolidated view.
+    Main dashboard: financial + operational KPIs, scoped to a month.
+    If no month is provided, defaults to the current month.
     """
     supabase = get_supabase()
     today = date.today()
-    current_month_start = today.replace(day=1).isoformat()
-    current_month = today.strftime("%Y-%m")
+
+    # Determine the month scope
+    if month:
+        try:
+            year_str, month_str = month.split("-")
+            scope_year = int(year_str)
+            scope_month = int(month_str)
+            scope_start = f"{month}-01"
+            days_in_scope = calendar.monthrange(scope_year, scope_month)[1]
+            scope_end = f"{month}-{days_in_scope}"
+        except (ValueError, IndexError):
+            scope_start = today.replace(day=1).isoformat()
+            scope_end = today.isoformat()
+    else:
+        scope_start = today.replace(day=1).isoformat()
+        scope_month = today.month
+        scope_year = today.year
+        days_in_scope = calendar.monthrange(scope_year, scope_month)[1]
+        scope_end = f"{scope_year}-{scope_month:02d}-{days_in_scope}"
 
     # ── Active Guards ──────────────────────────────────────────
     guards_q = supabase.table("guards").select("id", count="exact").eq("status", "active").is_("deleted_at", "null")
@@ -34,38 +51,30 @@ async def dashboard_summary(
         clients_q = clients_q.eq("company_id", company_id)
     active_clients = (clients_q.execute()).count or 0
 
-    # ── Open Vacancies (Required - Deployed) ──────────────────
-    sites_res = supabase.table("sites").select("guards_required").eq("status", "active").is_("deleted_at", "null").execute()
-    total_required = sum(s["guards_required"] for s in sites_res.data)
-    deployed_count = supabase.table("deployments").select("id", count="exact").eq("is_active", True).is_("deleted_at", "null").execute().count or 0
-    open_vacancies = max(total_required - deployed_count, 0)
-
-    # ── Monthly Revenue (current month invoices) ───────────────
-    inv_q = supabase.table("invoices").select("total_amount").gte("billing_month", current_month_start).is_("deleted_at", "null")
+    # ── Invoices for the scope month ───────────────────────────
+    inv_q = supabase.table("invoices").select("id, total_amount, status").gte("billing_month", scope_start).lte("billing_month", scope_end).is_("deleted_at", "null")
     if company_id:
         inv_q = inv_q.eq("company_id", company_id)
     inv_res = inv_q.execute()
-    monthly_revenue = sum(float(i.get("total_amount") or 0) for i in inv_res.data)
+    invoices = inv_res.data or []
 
-    # ── Outstanding Receivables ────────────────────────────────
-    outstanding_q = supabase.table("invoice_outstanding").select("outstanding, aging_bucket")
+    monthly_revenue = sum(float(inv.get("total_amount") or 0) for inv in invoices)
+    total_invoices = len(invoices)
+    paid_invoices = sum(1 for inv in invoices if inv.get("status") == "paid")
+
+    # ── Collection = sum of amounts from invoices marked paid ──
+    # Get total amount from invoices with status = 'paid' for the scope month
+    paid_inv_q = supabase.table("invoices").select("total_amount").eq("status", "paid").gte("billing_month", scope_start).lte("billing_month", scope_end).is_("deleted_at", "null")
     if company_id:
-        outstanding_q = outstanding_q.eq("company_id", company_id)
-    outstanding_res = outstanding_q.execute()
+        paid_inv_q = paid_inv_q.eq("company_id", company_id)
+    paid_inv_res = paid_inv_q.execute()
+    collection_received = sum(float(inv.get("total_amount") or 0) for inv in paid_inv_res.data)
 
-    total_outstanding = sum(float(r.get("outstanding") or 0) for r in outstanding_res.data)
-    aging = {"current": 0, "0_30": 0, "31_60": 0, "61_90": 0, "90_plus": 0}
-    for r in outstanding_res.data:
-        bucket = r.get("aging_bucket") or "current"
-        aging[bucket] = aging.get(bucket, 0) + float(r.get("outstanding") or 0)
-
-    # ── Collection this month ─────────────────────────────────
-    pay_q = supabase.table("payments").select("amount").gte("payment_date", current_month_start).is_("deleted_at", "null")
-    pay_res = pay_q.execute()
-    collection_received = sum(float(p.get("amount") or 0) for p in pay_res.data)
+    # ── Outstanding = Revenue - Collection ─────────────────────
+    outstanding_receivables = max(monthly_revenue - collection_received, 0)
 
     # ── Payroll Cost (latest run) ─────────────────────────────
-    pr_q = supabase.table("payroll_runs").select("total_net, total_gross").order("payroll_month", desc=True).limit(1)
+    pr_q = supabase.table("payroll_runs").select("total_net").order("payroll_month", desc=True).limit(1)
     if company_id:
         pr_q = pr_q.eq("company_id", company_id)
     pr_res = pr_q.execute()
@@ -74,80 +83,70 @@ async def dashboard_summary(
     # ── Profit Estimate ────────────────────────────────────────
     profit_estimate = monthly_revenue - payroll_cost
 
-    # ── Revenue trend (last 6 months) ─────────────────────────
+    # ── Financial Year Trend (April to March) ─────────────────
+    # Determine current financial year: starts April of current/previous year
+    fy_start_year = today.year if today.month >= 4 else today.year - 1
+    fy_label = f"FY {fy_start_year}-{fy_start_year + 1 - 2000}"
+
     revenue_trend = []
-    for i in range(5, -1, -1):
-        m_date = date(today.year, today.month, 1)
-        if today.month - i <= 0:
-            m_date = date(today.year - 1, 12 + today.month - i, 1)
-        else:
-            m_date = date(today.year, today.month - i, 1)
+    for i in range(12):
+        # Month 0 = April, Month 11 = March
+        m = 4 + i  # 4=April, 5=May, ..., 15=March
+        year_offset = 0
+        if m > 12:
+            m = m - 12
+            year_offset = 1
+        m_date = date(fy_start_year + year_offset, m, 1)
 
         month_start_str = m_date.strftime("%Y-%m-01")
-        month_label = m_date.strftime("%b %Y")
+        month_label = m_date.strftime("%b %y")  # e.g. "Apr 26", "May 26"
         days_in_m = calendar.monthrange(m_date.year, m_date.month)[1]
         month_end_str = m_date.strftime(f"%Y-%m-{days_in_m}")
 
+        # Don't include future months (after current month)
+        if m_date > today:
+            revenue_trend.append({
+                "month": month_label,
+                "invoice_raised": 0,
+                "amount_received": 0,
+            })
+            continue
+
+        # Invoice raised (total amount of invoices for this month)
         inv_trend_q = supabase.table("invoices").select("total_amount").gte("billing_month", month_start_str).lte("billing_month", month_end_str).is_("deleted_at", "null")
         if company_id:
             inv_trend_q = inv_trend_q.eq("company_id", company_id)
         trend_res = inv_trend_q.execute()
         rev = sum(float(r.get("total_amount") or 0) for r in trend_res.data)
 
-        pay_trend_q = supabase.table("payments").select("amount").gte("payment_date", month_start_str).lte("payment_date", month_end_str).is_("deleted_at", "null")
-        pay_trend_res = pay_trend_q.execute()
-        col = sum(float(r.get("amount") or 0) for r in pay_trend_res.data)
+        # Amount received (invoices marked paid for this month)
+        col_trend_q = supabase.table("invoices").select("total_amount").eq("status", "paid").gte("billing_month", month_start_str).lte("billing_month", month_end_str).is_("deleted_at", "null")
+        if company_id:
+            col_trend_q = col_trend_q.eq("company_id", company_id)
+        col_trend_res = col_trend_q.execute()
+        col = sum(float(r.get("total_amount") or 0) for r in col_trend_res.data)
 
-        revenue_trend.append({"month": month_label, "revenue": rev, "collection": col})
+        revenue_trend.append({
+            "month": month_label,
+            "invoice_raised": rev,
+            "amount_received": col,
+        })
 
     return {
         "financial": {
             "monthly_revenue": monthly_revenue,
             "collection_received": collection_received,
-            "outstanding_receivables": total_outstanding,
+            "outstanding_receivables": outstanding_receivables,
+            "total_invoices": total_invoices,
+            "paid_invoices": paid_invoices,
             "payroll_cost": payroll_cost,
             "profit_estimate": profit_estimate,
-            "aging_buckets": aging,
         },
         "operational": {
             "active_guards": active_guards,
             "active_clients": active_clients,
-            "open_vacancies": open_vacancies,
-            "total_sites": len(sites_res.data),
-            "deployment_rate": round(deployed_count / max(total_required, 1) * 100, 1),
         },
         "charts": {
             "revenue_trend": revenue_trend,
         },
     }
-
-
-@router.get("/attrition")
-async def guard_attrition(
-    months: int = Query(6, ge=1, le=12),
-    current_user: CurrentUser = Depends(get_current_user),
-):
-    """Guard attrition data for the last N months."""
-    supabase = get_supabase()
-    today = date.today()
-    result = []
-
-    for i in range(months - 1, -1, -1):
-        if today.month - i <= 0:
-            m_date = date(today.year - 1, 12 + today.month - i, 1)
-        else:
-            m_date = date(today.year, today.month - i, 1)
-
-        days_in_m = calendar.monthrange(m_date.year, m_date.month)[1]
-        month_start = m_date.strftime("%Y-%m-01")
-        month_end = m_date.strftime(f"%Y-%m-{days_in_m}")
-
-        # Guards who joined
-        joined = supabase.table("guards").select("id", count="exact").gte("joining_date", month_start).lte("joining_date", month_end).execute().count or 0
-
-        result.append({
-            "month": m_date.strftime("%b %Y"),
-            "joined": joined,
-        })
-
-    return result

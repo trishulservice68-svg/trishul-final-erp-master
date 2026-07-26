@@ -306,19 +306,17 @@ export interface DashboardSummary {
     monthly_revenue: number
     collection_received: number
     outstanding_receivables: number
+    total_invoices: number
+    paid_invoices: number
     payroll_cost: number
     profit_estimate: number
-    aging_buckets: Record<string, number>
   }
   operational: {
     active_guards: number
     active_clients: number
-    open_vacancies: number
-    total_sites: number
-    deployment_rate: number
   }
   charts: {
-    revenue_trend: { month: string; revenue: number; collection: number }[]
+    revenue_trend: { month: string; invoice_raised: number; amount_received: number }[]
   }
 }
 

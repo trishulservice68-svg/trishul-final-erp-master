@@ -11,11 +11,11 @@ import { TableToolbar, TablePagination } from "@/components/modules/table-toolba
 import { StatusBadge } from "@/components/modules/status-badge"
 import { useCompanyFilter } from "@/hooks/use-company-filter"
 import { useDebounce } from "@/hooks/use-debounce"
-import { api } from "@/lib/api"
+import { api, downloadExcel } from "@/lib/api"
 import { formatDate } from "@/lib/utils"
 import { toast } from "sonner"
 import type { Client, PaginatedResponse } from "@/types"
-import { Plus, Users2, Pencil, Trash2 } from "lucide-react"
+import { Plus, Users2, Pencil, Trash2, FileDown } from "lucide-react"
 import { ClientFormDialog } from "@/components/modules/clients/client-form-dialog"
 
 export default function ClientsPage() {
@@ -59,16 +59,30 @@ export default function ClientsPage() {
     }
   }
 
+  const handleExport = async () => {
+    try {
+      await downloadExcel("/exports/download/clients", "clients")
+      toast.success("Clients exported to Excel")
+    } catch (err) {
+      toast.error("Export failed", { description: err instanceof Error ? err.message : undefined })
+    }
+  }
+
   return (
     <div>
       <Topbar
         title="Clients"
         description="~60 active clients across all entities"
         actions={
-          <Button onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Add Client
-          </Button>
+          <>
+            <Button variant="outline" size="sm" onClick={handleExport}>
+              <FileDown className="h-3.5 w-3.5" /> Excel
+            </Button>
+            <Button onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              Add Client
+            </Button>
+          </>
         }
       />
 

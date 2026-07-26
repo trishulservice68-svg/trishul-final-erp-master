@@ -64,3 +64,26 @@ export const api = {
 }
 
 export { ApiError, API_BASE_URL }
+
+/** Download a file (Excel) from the backend */
+export async function downloadExcel(path: string, filename: string): Promise<void> {
+  const supabase = createClient()
+  const { data: { session } } = await supabase.auth.getSession()
+  const headers: HeadersInit = {}
+  if (session?.access_token) {
+    headers["Authorization"] = `Bearer ${session.access_token}`
+  }
+
+  const res = await fetch(`${API_BASE_URL}${path}`, { headers })
+  if (!res.ok) throw new Error(`Download failed: ${res.status}`)
+
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = `${filename}.xlsx`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}

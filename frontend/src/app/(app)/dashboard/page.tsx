@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Topbar } from "@/components/layout/topbar"
 import { StatCard } from "@/components/modules/stat-card"
@@ -20,8 +21,8 @@ import {
   TrendingUp,
   ShieldCheck,
   Users2,
-  UserX,
-  MapPin,
+  FileText,
+  CheckCircle2,
 } from "lucide-react"
 import {
   LineChart,
@@ -31,63 +32,101 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  BarChart,
-  Bar,
+  Legend,
 } from "recharts"
 
 export default function DashboardPage() {
   const { companyId } = useCompanyFilter()
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["dashboard-summary", companyId],
-    queryFn: () =>
-      api.get<DashboardSummary>(`/dashboard/summary${companyId ? `?company_id=${companyId}` : ""}`),
-  })
+  // Default to current month for the month picker
+  const now = new Date()
+  const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
+  const [selectedMonth, setSelectedMonth] = useState(currentMonthStr)
 
-  const agingData = data
-    ? Object.entries(data.financial.aging_buckets).map(([bucket, amount]) => ({
-        bucket: bucket.replace("_", "-").replace("plus", "+"),
-        amount,
-      }))
-    : []
+  const { data, isLoading } = useQuery({
+    queryKey: ["dashboard-summary", companyId, selectedMonth],
+    queryFn: () =>
+      api.get<DashboardSummary>(
+        `/dashboard/summary${companyId ? `?company_id=${companyId}` : ""}${selectedMonth ? `${companyId ? "&" : "?"}month=${selectedMonth}` : ""}`
+      ),
+  })
 
   return (
     <div>
       <Topbar
         title="Dashboard"
-        description={companyId ? "Company-wise view" : "Consolidated group view — all 7 entities"}
+        description={companyId ? "Company-wise view" : "Consolidated group view — all entities"}
       />
 
-      <div className="space-y-6 p-6">
+      <div className="space-y-6 p-4 sm:p-6">
         {isLoading || !data ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {Array.from({ length: 8 }).map((_, i) => (
+            {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="h-28 animate-pulse rounded-lg bg-secondary" />
             ))}
           </div>
         ) : (
           <>
-            {/* Financial KPIs */}
+            {/* Month Selector */}
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="text-xs font-medium text-muted-foreground">Month:</label>
+              <input
+                type="month"
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(e.target.value)}
+                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+              />
+              <span className="text-xs text-muted-foreground">
+                Data shown for the selected month
+              </span>
+            </div>
+
+            {/* Invoice Stats */}
             <div>
-              <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Financial Metrics</h2>
+              <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Invoices</h2>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard
-                  label="Monthly Revenue"
+                  label="Total Invoices Raised"
+                  value={formatNumber(data.financial.total_invoices)}
+                  icon={FileText}
+                  accent="default"
+                />
+                <StatCard
+                  label="Paid Invoices"
+                  value={formatNumber(data.financial.paid_invoices)}
+                  icon={CheckCircle2}
+                  accent="success"
+                />
+                <StatCard
+                  label="Invoice Amount (Revenue)"
                   value={formatCurrency(data.financial.monthly_revenue)}
                   icon={IndianRupee}
                   accent="default"
                 />
                 <StatCard
-                  label="Collection Received"
+                  label="Amount Received (Collection)"
                   value={formatCurrency(data.financial.collection_received)}
                   icon={Landmark}
                   accent="success"
                 />
+              </div>
+            </div>
+
+            {/* Financial KPIs */}
+            <div>
+              <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Financial Summary</h2>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard
                   label="Outstanding Receivables"
                   value={formatCurrency(data.financial.outstanding_receivables)}
                   icon={AlertTriangle}
-                  accent="warning"
+                  accent={data.financial.outstanding_receivables > 0 ? "warning" : "success"}
+                />
+                <StatCard
+                  label="Payroll Cost"
+                  value={formatCurrency(data.financial.payroll_cost)}
+                  icon={TrendingUp}
+                  accent="default"
                 />
                 <StatCard
                   label="Profit Estimate"
@@ -100,7 +139,7 @@ export default function DashboardPage() {
 
             {/* Operational KPIs */}
             <div>
-              <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Operational Metrics</h2>
+              <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Operations</h2>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard
                   label="Active Guards"
@@ -114,64 +153,60 @@ export default function DashboardPage() {
                   icon={Users2}
                   accent="default"
                 />
-                <StatCard
-                  label="Open Vacancies"
-                  value={formatNumber(data.operational.open_vacancies)}
-                  icon={UserX}
-                  accent={data.operational.open_vacancies > 0 ? "warning" : "success"}
-                />
-                <StatCard
-                  label="Deployment Rate"
-                  value={`${data.operational.deployment_rate}%`}
-                  icon={MapPin}
-                  accent="default"
-                />
               </div>
             </div>
 
-            {/* Charts */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-              <Card className="lg:col-span-2">
-                <CardHeader>
-                  <CardTitle>Revenue vs Collection (6 months)</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <ResponsiveContainer width="100%" height={280}>
-                    <LineChart data={data.charts.revenue_trend}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                      <XAxis dataKey="month" fontSize={12} stroke="hsl(var(--muted-foreground))" />
-                      <YAxis fontSize={12} stroke="hsl(var(--muted-foreground))" tickFormatter={(v) => `₹${(v / 100000).toFixed(0)}L`} />
-                      <Tooltip
-                        formatter={(value: number) => formatCurrency(value)}
-                        contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8, fontSize: 12 }}
-                      />
-                      <Line type="monotone" dataKey="revenue" stroke="hsl(var(--primary))" strokeWidth={2} dot={false} name="Revenue" />
-                      <Line type="monotone" dataKey="collection" stroke="hsl(var(--accent))" strokeWidth={2} dot={false} name="Collection" />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Outstanding Aging</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <ResponsiveContainer width="100%" height={280}>
-                    <BarChart data={agingData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                      <XAxis dataKey="bucket" fontSize={11} stroke="hsl(var(--muted-foreground))" />
-                      <YAxis fontSize={11} stroke="hsl(var(--muted-foreground))" tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}K`} />
-                      <Tooltip
-                        formatter={(value: number) => formatCurrency(value)}
-                        contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8, fontSize: 12 }}
-                      />
-                      <Bar dataKey="amount" fill="hsl(var(--warning))" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </CardContent>
-              </Card>
-            </div>
+            {/* Chart — Invoice Raised vs Amount Received (Financial Year) */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Invoice Raised vs Amount Received</CardTitle>
+                <p className="text-xs text-muted-foreground">Financial Year (Apr–Mar) — 12 months</p>
+              </CardHeader>
+              <CardContent>
+                <div className="w-full overflow-x-auto">
+                  <div className="min-w-[320px]">
+                    <ResponsiveContainer width="100%" height={300}>
+                      <LineChart data={data.charts.revenue_trend}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                        <XAxis dataKey="month" fontSize={12} stroke="hsl(var(--muted-foreground))" />
+                        <YAxis
+                          fontSize={12}
+                          stroke="hsl(var(--muted-foreground))"
+                          tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}K`}
+                          width={60}
+                        />
+                        <Tooltip
+                          formatter={(value: number) => formatCurrency(value)}
+                          contentStyle={{
+                            background: "hsl(var(--card))",
+                            border: "1px solid hsl(var(--border))",
+                            borderRadius: 8,
+                            fontSize: 12,
+                          }}
+                        />
+                        <Legend />
+                        <Line
+                          type="monotone"
+                          dataKey="invoice_raised"
+                          stroke="hsl(var(--primary))"
+                          strokeWidth={2}
+                          dot={false}
+                          name="Invoice Raised"
+                        />
+                        <Line
+                          type="monotone"
+                          dataKey="amount_received"
+                          stroke="hsl(var(--accent))"
+                          strokeWidth={2}
+                          dot={false}
+                          name="Amount Received"
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
           </>
         )}
       </div>

@@ -3,6 +3,9 @@ from typing import Optional
 import json
 import gspread
 from google.oauth2.service_account import Credentials
+from fastapi.responses import StreamingResponse
+import io
+import openpyxl
 
 from app.core.auth import get_current_user, require_accounts, CurrentUser
 from app.core.database import get_supabase
@@ -185,3 +188,141 @@ async def export_expenses(
 
     url = write_to_sheet("Expenses Export", headers, rows)
     return {"message": f"{len(rows)} records exported", "sheet_url": url}
+
+
+# ── Excel Download Endpoints ────────────────────────────────
+
+def _excel_response(rows: list[list], headers: list[str], filename: str):
+    """Create an Excel StreamingResponse from rows + headers."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Sheet1"
+    ws.append(headers)
+    for row in rows:
+        ws.append(row)
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}.xlsx"'},
+    )
+
+
+@router.get("/download/companies")
+async def download_companies_excel(
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    supabase = get_supabase()
+    result = supabase.table("companies").select(
+        "name, company_type, gst_number, pan_number, bank_name, account_number, ifsc_code, address, city, state, pincode, phone, email, status"
+    ).is_("deleted_at", "null").order("name").execute()
+
+    headers = ["Name", "Type", "GST", "PAN", "Bank", "Account No", "IFSC",
+               "Address", "City", "State", "Pincode", "Phone", "Email", "Status"]
+    rows = [[r.get(h.lower().replace(" ", "_"), "") for h in headers] for r in result.data]  # Approximate mapping
+    rows = []
+    for r in result.data:
+        rows.append([
+            r.get("name", ""), r.get("company_type", ""), r.get("gst_number", ""),
+            r.get("pan_number", ""), r.get("bank_name", ""), r.get("account_number", ""),
+            r.get("ifsc_code", ""), r.get("address", ""), r.get("city", ""),
+            r.get("state", ""), r.get("pincode", ""), r.get("phone", ""),
+            r.get("email", ""), r.get("status", ""),
+        ])
+    return _excel_response(rows, headers, "companies")
+
+
+@router.get("/download/clients")
+async def download_clients_excel(
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    supabase = get_supabase()
+    result = supabase.table("clients").select(
+        "client_code, name, contact_person, mobile, email, gst_number, billing_address, billing_city, billing_state, billing_pincode, billing_cycle, status"
+    ).is_("deleted_at", "null").order("name").execute()
+
+    headers = ["Client Code", "Name", "Contact Person", "Mobile", "Email", "GST",
+               "Address", "City", "State", "Pincode", "Billing Cycle", "Status"]
+    rows = []
+    for r in result.data:
+        rows.append([
+            r.get("client_code", ""), r.get("name", ""), r.get("contact_person", ""),
+            r.get("mobile", ""), r.get("email", ""), r.get("gst_number", ""),
+            r.get("billing_address", ""), r.get("billing_city", ""), r.get("billing_state", ""),
+            r.get("billing_pincode", ""), r.get("billing_cycle", ""), r.get("status", ""),
+        ])
+    return _excel_response(rows, headers, "clients")
+
+
+@router.get("/download/guards")
+async def download_guards_excel(
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    supabase = get_supabase()
+    result = supabase.table("guards").select(
+        "employee_code, full_name, mobile, aadhaar_number, pan_number, joining_date, basic_salary, hra, allowance, bank_name, account_number, ifsc_code, uan_number, esic_number, address, status"
+    ).is_("deleted_at", "null").order("full_name").execute()
+
+    headers = ["Employee Code", "Name", "Mobile", "Aadhaar", "PAN", "Joining Date",
+               "Basic Salary", "HRA", "Allowance", "Bank", "Account No", "IFSC",
+               "UAN", "ESIC", "Address", "Status"]
+    rows = []
+    for r in result.data:
+        rows.append([
+            r.get("employee_code", ""), r.get("full_name", ""), r.get("mobile", ""),
+            r.get("aadhaar_number", ""), r.get("pan_number", ""), r.get("joining_date", ""),
+            r.get("basic_salary", 0), r.get("hra", 0), r.get("allowance", 0),
+            r.get("bank_name", ""), r.get("account_number", ""), r.get("ifsc_code", ""),
+            r.get("uan_number", ""), r.get("esic_number", ""), r.get("address", ""),
+            r.get("status", ""),
+        ])
+    return _excel_response(rows, headers, "guards")
+
+
+@router.get("/download/attendance")
+async def download_attendance_excel(
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    supabase = get_supabase()
+    result = supabase.table("monthly_attendance").select(
+        "month, total_working_days, present_days, absent_days, ot_hours, guards(full_name, employee_code)"
+    ).order("month", desc=True).execute()
+
+    headers = ["Month", "Employee Code", "Guard Name", "Working Days", "Present", "Absent", "OT Hours"]
+    rows = []
+    for r in result.data:
+        rows.append([
+            r.get("month", ""),
+            r["guards"]["employee_code"] if r.get("guards") else "",
+            r["guards"]["full_name"] if r.get("guards") else "",
+            r.get("total_working_days", 0), r.get("present_days", 0),
+            r.get("absent_days", 0), r.get("ot_hours", 0),
+        ])
+    return _excel_response(rows, headers, "attendance")
+
+
+@router.get("/download/advances")
+async def download_advances_excel(
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    supabase = get_supabase()
+    result = supabase.table("advances").select(
+        "date, amount, reason, recovery_method, recovery_installments, recovery_per_month, total_recovered, balance_outstanding, is_fully_recovered, guards(full_name, employee_code)"
+    ).is_("deleted_at", "null").order("date", desc=True).execute()
+
+    headers = ["Date", "Employee Code", "Guard Name", "Amount", "Reason",
+               "Method", "Installments", "Per Month", "Recovered", "Balance", "Fully Recovered"]
+    rows = []
+    for r in result.data:
+        rows.append([
+            r.get("date", ""),
+            r["guards"]["employee_code"] if r.get("guards") else "",
+            r["guards"]["full_name"] if r.get("guards") else "",
+            r.get("amount", 0), r.get("reason", ""), r.get("recovery_method", ""),
+            r.get("recovery_installments", 0), r.get("recovery_per_month", 0),
+            r.get("total_recovered", 0), r.get("balance_outstanding", 0),
+            "Yes" if r.get("is_fully_recovered") else "No",
+        ])
+    return _excel_response(rows, headers, "advances")

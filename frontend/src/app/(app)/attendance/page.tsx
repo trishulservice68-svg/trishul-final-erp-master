@@ -8,10 +8,10 @@ import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { api } from "@/lib/api"
-import type { Guard, MonthlyAttendance, PaginatedResponse } from "@/types"
-import { CalendarCheck, Save } from "lucide-react"
+import { api, downloadExcel } from "@/lib/api"
 import { toast } from "sonner"
+import type { Guard, MonthlyAttendance, PaginatedResponse } from "@/types"
+import { CalendarCheck, Save, FileDown } from "lucide-react"
 
 interface Row {
   guard_id: string
@@ -111,16 +111,30 @@ export default function AttendancePage() {
     }
   }
 
+  const handleExport = async () => {
+    try {
+      await downloadExcel("/exports/download/attendance", "attendance")
+      toast.success("Attendance exported to Excel")
+    } catch (err) {
+      toast.error("Export failed", { description: err instanceof Error ? err.message : undefined })
+    }
+  }
+
   return (
     <div>
       <Topbar
         title="Attendance"
         description="Monthly attendance summary per guard"
         actions={
-          <Button onClick={handleSaveAll} disabled={saving}>
-            <Save className="h-4 w-4" />
-            {saving ? "Saving…" : "Save All"}
-          </Button>
+          <>
+            <Button variant="outline" size="sm" onClick={handleExport}>
+              <FileDown className="h-3.5 w-3.5" /> Excel
+            </Button>
+            <Button onClick={handleSaveAll} disabled={saving}>
+              <Save className="h-4 w-4" />
+              {saving ? "Saving…" : "Save All"}
+            </Button>
+          </>
         }
       />
 

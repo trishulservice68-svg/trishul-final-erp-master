@@ -15,11 +15,11 @@ import {
 } from "@/components/ui/table"
 import { TableToolbar, TablePagination } from "@/components/modules/table-toolbar"
 import { StatusBadge } from "@/components/modules/status-badge"
-import { api } from "@/lib/api"
+import { api, downloadExcel } from "@/lib/api"
 import { formatCurrency, formatDate } from "@/lib/utils"
 import { toast } from "sonner"
 import type { Guard, PaginatedResponse } from "@/types"
-import { Plus, ShieldCheck, Pencil, Trash2 } from "lucide-react"
+import { Plus, ShieldCheck, Pencil, Trash2, FileDown } from "lucide-react"
 import { useDebounce } from "@/hooks/use-debounce"
 import { GuardFormDialog } from "@/components/modules/guards/guard-form-dialog"
 
@@ -63,16 +63,30 @@ export default function GuardsPage() {
     }
   }
 
+  const handleExport = async () => {
+    try {
+      await downloadExcel("/exports/download/guards", "guards")
+      toast.success("Guards exported to Excel")
+    } catch (err) {
+      toast.error("Export failed", { description: err instanceof Error ? err.message : undefined })
+    }
+  }
+
   return (
     <div>
       <Topbar
         title="Guards"
         description="Manage your security guard workforce"
         actions={
-          <Button onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Add Guard
-          </Button>
+          <>
+            <Button variant="outline" size="sm" onClick={handleExport}>
+              <FileDown className="h-3.5 w-3.5" /> Excel
+            </Button>
+            <Button onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              Add Guard
+            </Button>
+          </>
         }
       />
 

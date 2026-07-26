@@ -9,10 +9,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge"
 import { TableToolbar, TablePagination } from "@/components/modules/table-toolbar"
 import { AdvanceFormDialog } from "@/components/modules/advances/advance-form-dialog"
-import { api } from "@/lib/api"
+import { api, downloadExcel } from "@/lib/api"
 import { formatCurrency, formatDate } from "@/lib/utils"
+import { toast } from "sonner"
 import type { Advance, PaginatedResponse } from "@/types"
-import { Plus, Wallet } from "lucide-react"
+import { Plus, Wallet, FileDown } from "lucide-react"
 
 export default function AdvancesPage() {
   const [page, setPage] = useState(1)
@@ -31,15 +32,29 @@ export default function AdvancesPage() {
     a.guards?.full_name.toLowerCase().includes(search.toLowerCase())
   )
 
+  const handleExport = async () => {
+    try {
+      await downloadExcel("/exports/download/advances", "advances")
+      toast.success("Advances exported to Excel")
+    } catch (err) {
+      toast.error("Export failed", { description: err instanceof Error ? err.message : undefined })
+    }
+  }
+
   return (
     <div>
       <Topbar
         title="Advances (Kharchi)"
         description="Salary advances with automatic payroll recovery"
         actions={
-          <Button onClick={() => setFormOpen(true)}>
-            <Plus className="h-4 w-4" />Record Advance
-          </Button>
+          <>
+            <Button variant="outline" size="sm" onClick={handleExport}>
+              <FileDown className="h-3.5 w-3.5" /> Excel
+            </Button>
+            <Button onClick={() => setFormOpen(true)}>
+              <Plus className="h-4 w-4" /> Record Advance
+            </Button>
+          </>
         }
       />
 

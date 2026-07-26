@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { StatusBadge } from "@/components/modules/status-badge"
 import { Badge } from "@/components/ui/badge"
-import { api } from "@/lib/api"
+import { api, downloadExcel } from "@/lib/api"
 import { toast } from "sonner"
 import type { Company } from "@/types"
-import { Building2, Plus, Pencil, Trash2 } from "lucide-react"
+import { Building2, Plus, Pencil, Trash2, FileDown } from "lucide-react"
 import { CompanyFormDialog } from "@/components/modules/companies/company-form-dialog"
 
 export default function CompaniesPage() {
@@ -22,6 +22,15 @@ export default function CompaniesPage() {
     queryKey: ["companies"],
     queryFn: () => api.get<Company[]>("/companies/"),
   })
+
+  const handleExport = async () => {
+    try {
+      await downloadExcel("/exports/download/companies", "companies")
+      toast.success("Companies exported to Excel")
+    } catch (err) {
+      toast.error("Export failed", { description: err instanceof Error ? err.message : undefined })
+    }
+  }
 
   const openCreate = () => {
     setEditCompany(null)
@@ -53,10 +62,15 @@ export default function CompaniesPage() {
         title="Companies"
         description="Operating entities — GST & Non-GST"
         actions={
-          <Button onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Add Company
-          </Button>
+          <>
+            <Button variant="outline" size="sm" onClick={handleExport}>
+              <FileDown className="h-3.5 w-3.5" /> Excel
+            </Button>
+            <Button onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              Add Company
+            </Button>
+          </>
         }
       />
 
