@@ -15,6 +15,7 @@ from app.api.v1.endpoints import (
     dashboard,
     exports,
     auth,
+    mobile,
 )
 
 api_router = APIRouter()
@@ -34,3 +35,4 @@ api_router.include_router(payments.router, prefix="/payments", tags=["Payments"]
 api_router.include_router(expenses.router, prefix="/expenses", tags=["Expenses"])
 api_router.include_router(dashboard.router, prefix="/dashboard", tags=["Dashboard"])
 api_router.include_router(exports.router, prefix="/exports", tags=["Exports"])
+api_router.include_router(mobile.router, prefix="/mobile", tags=["Mobile"])
