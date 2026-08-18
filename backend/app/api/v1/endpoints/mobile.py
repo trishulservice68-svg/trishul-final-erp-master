@@ -68,13 +68,21 @@ async def mobile_dashboard(
         dm = calendar.monthrange(m_date.year, m_date.month)[1]
         me = m_date.strftime(f"%Y-%m-{dm}")
 
-        inv = supabase.table("invoices").select("total_amount").gte("billing_month", ms).lte("billing_month", me).is_("deleted_at", "null").execute()
-        rev = sum(float(r.get("total_amount") or 0) for r in inv.data)
+        inv = supabase.table("invoices").select("total_amount, status").gte("billing_month", ms).lte("billing_month", me).is_("deleted_at", "null").execute()
+        rows = inv.data or []
+        rev = sum(float(r.get("total_amount") or 0) for r in rows)
+        rec = sum(float(r.get("total_amount") or 0) for r in rows if r.get("status") == "paid")
+        total_inv = len(rows)
+        paid_inv = sum(1 for r in rows if r.get("status") == "paid")
 
-        col = supabase.table("invoices").select("total_amount").eq("status", "paid").gte("billing_month", ms).lte("billing_month", me).is_("deleted_at", "null").execute()
-        rec = sum(float(r.get("total_amount") or 0) for r in col.data)
-
-        revenue_trend.append({"month": ml, "revenue": round(rev, 2), "collection": round(rec, 2)})
+        revenue_trend.append({
+            "month": ml,
+            "revenue": round(rev, 2),
+            "collection": round(rec, 2),
+            "total_invoices": total_inv,
+            "paid_invoices": paid_inv,
+            "unpaid_invoices": total_inv - paid_inv,
+        })
 
     return {
         "summary": {

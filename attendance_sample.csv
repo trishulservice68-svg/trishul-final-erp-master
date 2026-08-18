@@ -1,0 +1,25 @@
+Employee Code,Date,Shift,Status,OT Hours
+EMP0001,2026-06-26,day,present,0
+EMP0002,2026-06-26,day,present,2
+EMP0003,2026-06-26,night,present,0
+EMP0004,2026-06-26,day,absent,0
+EMP0005,2026-06-26,night,present,1.5
+EMP0006,2026-06-26,day,present,0
+EMP0007,2026-06-26,rotating,half_day,0
+EMP0008,2026-06-26,day,present,3
+EMP0009,2026-06-26,night,weekly_off,0
+EMP0010,2026-06-26,day,present,0
+EMP0011,2026-06-26,day,present,2
+EMP0012,2026-06-26,night,present,0
+EMP0013,2026-06-26,day,absent,0
+EMP0014,2026-06-26,day,present,1
+EMP0015,2026-06-26,night,present,0
+EMP0016,2026-06-26,day,present,4
+EMP0017,2026-06-26,rotating,present,0
+EMP0018,2026-06-26,day,half_day,0
+EMP0019,2026-06-26,night,present,2
+EMP0020,2026-06-26,day,present,0
+EMP0021,2026-06-26,day,present,1.5
+EMP0022,2026-06-26,night,present,0
+EMP0023,2026-06-26,day,holiday,0
+EMP0024,2026-06-26,day,present,0
