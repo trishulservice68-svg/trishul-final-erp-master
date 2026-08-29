@@ -17,6 +17,7 @@ import {
   FileText,
   Landmark,
   Receipt,
+  CalendarRange,
   LogOut,
   ChevronsLeftRight,
 } from "lucide-react"
@@ -29,6 +30,7 @@ const NAV_ITEMS = [
   { href: "/sites", label: "Sites", icon: MapPin },
   { href: "/guards", label: "Guards", icon: ShieldCheck },
   { href: "/attendance", label: "Attendance", icon: CalendarCheck },
+  { href: "/attendance-weekly", label: "Weekly Attendance", icon: CalendarRange },
   { href: "/advances", label: "Advances (Kharchi)", icon: Wallet },
   { href: "/uniforms", label: "Uniforms", icon: Shirt },
   { href: "/payroll", label: "Payroll", icon: Banknote },

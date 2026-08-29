@@ -13,6 +13,7 @@ from app.schemas.attendance import (
     AttendanceBulkCreate,
     MonthlyAttendanceBulk,
     MonthlyAttendanceUpdate,
+    WeeklyAttendanceBulk,
 )
 
 router = APIRouter()
@@ -264,3 +265,125 @@ async def site_daily_summary(
     required = site.data["guards_required"] if site.data else 0
 
     return {"site_id": site_id, "date": date_filter, "required": required, **summary}
+
+
+# ------------------------------------------------------------
+# Weekly attendance (one record per guard per week per month)
+# Weeks are fixed blocks: 1-7, 8-14, 15-21, 22-28, 29-end
+# ------------------------------------------------------------
+@router.get("/weekly")
+async def list_weekly_attendance(
+    month: str = Query(...),  # YYYY-MM
+    week: Optional[int] = Query(None, ge=1, le=5),
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    """List weekly attendance for a month (optionally filtered by week)."""
+    supabase = get_supabase()
+    month_date = f"{month}-01"
+    query = supabase.table("weekly_attendance").select(
+        "*, guards(full_name, employee_code)"
+    ).eq("month", month_date).is_("deleted_at", "null")
+    if week:
+        query = query.eq("week_number", week)
+    query = query.order("week_number").order("guard_id")
+    result = query.execute()
+    return {"items": result.data}
+
+
+async def _sync_weekly_to_monthly(supabase, month_date: str, current_user_id: str):
+    """Aggregate all weekly_attendance for a month into monthly_attendance (upsert)."""
+    # Sum weekly records per guard for the month
+    weekly = supabase.table("weekly_attendance").select(
+        "guard_id, total_working_days, present_days, absent_days, ot_hours"
+    ).eq("month", month_date).is_("deleted_at", "null").execute()
+
+    by_guard: dict = {}
+    for w in (weekly.data or []):
+        gid = w["guard_id"]
+        agg = by_guard.setdefault(gid, {
+            "total_working_days": 0.0,
+            "present_days": 0.0,
+            "absent_days": 0.0,
+            "ot_hours": 0.0,
+        })
+        agg["total_working_days"] += float(w.get("total_working_days") or 0)
+        agg["present_days"] += float(w.get("present_days") or 0)
+        agg["absent_days"] += float(w.get("absent_days") or 0)
+        agg["ot_hours"] += float(w.get("ot_hours") or 0)
+
+    if not by_guard:
+        return 0
+
+    records = []
+    for gid, agg in by_guard.items():
+        # Skip guards with no present days at all
+        if agg["present_days"] <= 0:
+            continue
+        records.append({
+            "guard_id": gid,
+            "month": month_date,
+            "total_working_days": round(agg["total_working_days"], 1),
+            "present_days": round(agg["present_days"], 1),
+            "absent_days": round(agg["absent_days"], 1),
+            "ot_hours": round(agg["ot_hours"], 2),
+            "created_by": current_user_id,
+        })
+
+    if records:
+        supabase.table("monthly_attendance").upsert(
+            records, on_conflict="guard_id,month"
+        ).execute()
+
+    return len(records)
+
+
+@router.post("/weekly")
+async def save_weekly_attendance(
+    bulk: WeeklyAttendanceBulk,
+    current_user: CurrentUser = Depends(require_operations),
+):
+    """Bulk save weekly attendance for a month+week (upsert per guard), then auto-sync to monthly."""
+    supabase = get_supabase()
+    month_date = f"{bulk.month}-01"
+    records = []
+    for entry in bulk.entries:
+        records.append({
+            "guard_id": entry.guard_id,
+            "month": month_date,
+            "week_number": bulk.week_number,
+            "total_working_days": entry.total_working_days,
+            "present_days": entry.present_days,
+            "absent_days": entry.absent_days,
+            "ot_hours": entry.ot_hours,
+            "remarks": entry.remarks,
+            "created_by": current_user.id,
+        })
+
+    if not records:
+        return {"message": "No records to save", "count": 0}
+
+    # Upsert weekly records
+    supabase.table("weekly_attendance").upsert(
+        records, on_conflict="guard_id,month,week_number"
+    ).execute()
+
+    # Auto-sync weekly totals into monthly attendance
+    synced = await _sync_weekly_to_monthly(supabase, month_date, current_user.id)
+
+    return {
+        "message": f"{len(records)} weekly record(s) saved",
+        "count": len(records),
+        "monthly_synced": synced,
+    }
+
+
+@router.post("/weekly/sync")
+async def sync_weekly_to_monthly(
+    month: str = Query(...),  # YYYY-MM
+    current_user: CurrentUser = Depends(require_operations),
+):
+    """Manually aggregate all weeks of a month into monthly attendance."""
+    supabase = get_supabase()
+    month_date = f"{month}-01"
+    synced = await _sync_weekly_to_monthly(supabase, month_date, current_user.id)
+    return {"message": f"Monthly attendance synced for {synced} guard(s)", "synced": synced}

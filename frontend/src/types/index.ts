@@ -141,6 +141,19 @@ export interface MonthlyAttendance {
   remarks?: string
 }
 
+export interface WeeklyAttendance {
+  id: string
+  guard_id: string
+  guards?: { full_name: string; employee_code: string }
+  month: string
+  week_number: number
+  total_working_days: number
+  present_days: number
+  absent_days: number
+  ot_hours: number
+  remarks?: string
+}
+
 export interface Advance {
   id: string
   guard_id: string

@@ -76,3 +76,22 @@ class MonthlyAttendanceUpdate(BaseModel):
     absent_days: Optional[float] = None
     ot_hours: Optional[float] = None
     remarks: Optional[str] = None
+
+
+# ------------------------------------------------------------
+# Weekly attendance (one record per guard per week per month)
+# Weeks are fixed blocks: 1-7, 8-14, 15-21, 22-28, 29-end
+# ------------------------------------------------------------
+class WeeklyAttendanceEntry(BaseModel):
+    guard_id: str
+    total_working_days: float = 6
+    present_days: float = 0
+    absent_days: float = 0
+    ot_hours: float = 0
+    remarks: Optional[str] = None
+
+
+class WeeklyAttendanceBulk(BaseModel):
+    month: str  # "YYYY-MM"
+    week_number: int  # 1-5
+    entries: List[WeeklyAttendanceEntry]
